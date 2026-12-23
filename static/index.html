@@ -35,16 +35,16 @@ footer button{color:var(--accent);flex:none}
 #hint{min-height:2.9em;margin:12px 0 0}
 #sample{font-size:13px;color:var(--accent)}
 #count{font-size:12px;margin-left:auto}
-#modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-#modes button{overflow-wrap:anywhere;background:var(--soft);padding:8px 4px;min-height:38px;font-size:14px;line-height:1.2;color:inherit;border:1px solid transparent;text-wrap:balance}
-#modes [data-agent="custom"]{grid-column:1/-1}
+#modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#modes button{background:var(--soft);padding:8px 4px;min-height:44px;font-size:14px;line-height:1.2;color:inherit;border:1px solid transparent;white-space:nowrap;hyphens:none;overflow-wrap:normal}
 @media(max-width:500px){
-  #modes{gap:4px;margin-inline:-5px}
-  #modes button{font-size:clamp(12px,3.3vw,14px);padding:6px 2px;min-height:44px;hyphens:auto}
-  #modes [data-agent="custom"]{min-height:36px}
+  #modes{margin-inline:-4px}
+  #modes button{font-size:clamp(12px,3.3vw,14px)}
 }
 @media(max-width:360px){main{padding-inline:8px}section{padding-inline:9px}}
-#modes button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);box-shadow:none}
+@media(max-width:280px){#modes{grid-template-columns:minmax(0,1fr)}}
+#modes button[aria-pressed=true]{background:#eee4fa;border-color:var(--accent);color:var(--accent);box-shadow:none}
+@media(prefers-color-scheme:dark){#modes button[aria-pressed=true]{background:#39274b}}
 #instruction,#brief,#style{width:100%;min-height:0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:inherit;font:16px/1.4 system-ui;margin-top:8px}
 #correct{background:var(--accent);color:white;padding:13px;width:100%;margin-top:12px}
 #draft{min-height:clamp(210px,34vh,360px)}
@@ -74,14 +74,14 @@ button:disabled{opacity:.48;cursor:default}
 <div id="assistant" hidden>
   <div id="modes" role="group" aria-label="Задача помощника">
     <button data-agent="writer" data-hint="Создаст готовый пост по описанию ниже. Если поле пустое, возьмёт текст из редактора.">Написать пост</button>
-    <button data-agent="ideas" data-hint="Предложит пять тем для публикаций по описанию ниже или тексту из редактора.">Придумать идеи</button>
+    <button data-agent="ideas" data-action="Придумать идеи" data-hint="Предложит пять тем для публикаций по описанию ниже или тексту из редактора.">Идеи</button>
     <button data-agent="expand" data-hint="Разовьёт короткую мысль из редактора в связный текст с аргументами и выводом.">Развить мысль</button>
     <button data-agent="editor" data-hint="Сделает формулировки яснее, уберёт повторы и сохранит авторский голос.">Улучшить текст</button>
-    <button data-agent="corrector" data-hint="Исправит орфографию и пунктуацию, сохранив стиль текста.">Исправить ошибки</button>
+    <button data-agent="corrector" data-action="Исправить ошибки" data-hint="Исправит орфографию и пунктуацию, сохранив стиль текста.">Исправить</button>
     <button data-agent="shortener" data-hint="Уберёт лишние слова, сохранив смысл, условия, даты и числа.">Сократить</button>
-    <button data-agent="headline" data-hint="Предложит заголовок и поставит его над исходным текстом без изменений в самом посте.">Придумать заголовок</button>
+    <button data-agent="headline" data-action="Придумать заголовок" data-hint="Предложит заголовок и поставит его над исходным текстом без изменений в самом посте.">Заголовок</button>
     <button data-agent="style" data-hint="Перепишет текст в выбранном тоне, сохранив факты и ссылки.">Изменить стиль</button>
-    <button data-agent="structure" data-hint="Упорядочит заметки из редактора, разделит их на абзацы и списки.">Структу&shy;рировать</button>
+    <button data-agent="structure" data-action="Структурировать" data-hint="Упорядочит заметки из редактора, разделит их на абзацы и списки.">Структура</button>
     <button data-agent="custom" data-hint="Отредактирует текст из редактора по вашим правилам. Введите их в поле ниже.">Своя инструкция</button>
   </div>
   <p id="hint"></p>
@@ -99,7 +99,7 @@ button:disabled{opacity:.48;cursor:default}
 </div>
 </div>
 </section>
-<select id="chatid" aria-label="Чат для отправки" disabled></select>
+<select id="chatid" aria-label="Чат для отправки" disabled hidden></select>
 <div id="actions"><button id="action" disabled>Посмотреть пост</button><button id="publish" disabled>Отправить пост</button></div>
 <p id="status" role="status"></p>
 </main>
@@ -161,6 +161,7 @@ function clearReview() {
   revision++
   review.hidden = true
   suggestion.textContent = ''
+  byId('aiStatus').textContent = ''
   apply.hidden = true
 }
 byId('dismiss').onclick = clearReview
@@ -233,9 +234,10 @@ function render() {
   for (const button of modes) button.setAttribute('aria-pressed', String(button === selected))
   instruction.hidden = agent !== 'custom'
   style.hidden = agent !== 'style'
-  correct.textContent = checking ? 'Подготовка…' : agent === 'custom' ? 'Выполнить инструкцию' : selected.textContent
+  correct.textContent = checking ? 'Подготовка…' : agent === 'custom' ? 'Выполнить инструкцию' : (selected.dataset.action || selected.textContent)
   correct.disabled = checking || locked || !sourceText().trim() || (agent === 'custom' && !instruction.value.trim())
   action.disabled = locked || !draft.value.trim()
+  chatid.hidden = !chats.length
   chatid.disabled = !chats.length
   publish.disabled = locked || !chats.length || !draft.value.trim()
   if (!locked) publish.textContent = 'Отправить пост'

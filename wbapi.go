@@ -15,6 +15,7 @@ import (
 type botClient struct {
 	id       int64
 	username string
+	name     string
 	endpoint string
 	http     *http.Client
 }

@@ -269,3 +269,24 @@ func TestContextCanceledDuringVerifyIsNetworkReason(t *testing.T) {
 		t.Errorf("wbReason(context.Canceled) = %q", got)
 	}
 }
+
+func TestSessionReturnsCurrentBotName(t *testing.T) {
+	svc, bot := fakeChat(t)
+	svc.ScriptOK("getMe", params{"id": 123, "username": "studio_test", "first_name": "Студия автора", "pages_granted": true, "pages_key": "test"})
+	svc.ScriptOK("getWebhookInfo", params{"url": ""})
+	if err := verifyBotConfig(context.Background(), bot); err != nil {
+		t.Fatal(err)
+	}
+	a := &api{bot: bot, store: NewChatStore()}
+	server := httptest.NewServer(newMux(a))
+	defer server.Close()
+	scriptLaunch(svc, 42, "Автор", true, "8125")
+	status, body := postJSON(t, server.URL+"/session", `{"launch":"data"}`)
+	var got struct {
+		BotName, BotUsername string
+		CanSend              bool
+	}
+	if status != 200 || json.Unmarshal([]byte(body), &got) != nil || got.BotName != "Студия автора" || got.BotUsername != "studio_test" || !got.CanSend {
+		t.Fatalf("%d %s", status, body)
+	}
+}

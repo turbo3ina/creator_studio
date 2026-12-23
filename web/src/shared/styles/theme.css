@@ -229,3 +229,23 @@ code {
   background: color-mix(in srgb, var(--pv-text, var(--wb-text)) 10%, transparent);
   color: inherit;
 }
+
+/* Selectively applied to the library, preview and their sheets. The editor keeps its original styles. */
+.polished-ui {
+  --wb-polish-muted: color-mix(in srgb, var(--wb-text) 28%, var(--wb-muted));
+  --wb-polish-accent-text: var(--wb-accent-text);
+  --wb-polish-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-color-scheme: dark) {
+  .polished-ui { --wb-polish-accent-text: var(--chat-theme-button-text-color, #181620); }
+}
+.polished-ui :is(button,input,textarea,select,a,[tabindex]):focus-visible {
+  outline: 2px solid var(--wb-accent);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .polished-ui *, .polished-ui *::before, .polished-ui *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

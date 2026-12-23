@@ -62,6 +62,7 @@
     StudioDraft,
   } from "../../shared/types/studio";
   import type { PostTemplate } from "../../features/templates/templatesStore";
+  import Trash2 from "@lucide/svelte/icons/trash-2";
   import TemplatesPanel from "../../features/templates/TemplatesPanel.svelte";
   import SaveTemplateSheet from "../../features/templates/SaveTemplateSheet.svelte";
 
@@ -124,7 +125,7 @@
   }
 </script>
 
-<div class="lib-wrap">
+<div class="lib-wrap polished-ui">
   <div class="lib-head">
     <button type="button" class="back-btn" onclick={onClose}>
       ← К редактору
@@ -233,10 +234,12 @@
               </button>
               <button
                 type="button"
-                class="btn-del"
+                class="btn-del draft-delete"
+                aria-label="Удалить черновик"
+                title="Удалить черновик"
                 onclick={() => onDeleteDraft(d.id)}
               >
-                Удалить
+                <Trash2 size={16} strokeWidth={1.75} />
               </button>
             </div>
           </article>
@@ -248,6 +251,7 @@
       {templates}
       {onUseTemplate}
       {onDeleteTemplate}
+      onOpenDrafts={() => section = "drafts"}
     />
   {:else}
     <div class="list">
@@ -453,4 +457,21 @@
     background: transparent;
     color: var(--wb-muted);
   }
+
+  .lib-wrap { gap: 12px; }
+  .lib-seg { gap: 4px; padding: 4px; }
+  .seg-btn { min-height: 36px; font-size: 13px; padding: 8px 4px; }
+  .new-btn { min-height: 40px; padding: 8px 12px; border-radius: 8px; background: var(--wb-accent); color: var(--wb-polish-accent-text); }
+  .card { padding: 12px; gap: 8px; border-radius: 12px; }
+  .card-top { font-size: 12px; color: var(--wb-polish-muted); font-variant-numeric: tabular-nums; align-items: flex-start; }
+  .card-top > :last-child { flex-shrink: 0; }
+  .card-text { font-size: 14px; }
+  .card-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr) 40px; gap: 4px; margin: 0; }
+  .card-actions .btn-open, .card-actions .btn-save, .card-actions .btn-del { min-height: 40px; padding: 6px 4px; }
+  .card-actions .btn-open { background: var(--wb-surface); border: 1px solid var(--wb-sep); color: var(--wb-text); }
+  .draft-delete { display: grid; place-items: center; }
+  .btn-open, .btn-save, .btn-del { min-height: 36px; }
+  .btn-del { color: var(--wb-polish-muted); }
+  .back-btn, .empty { color: var(--wb-polish-muted); }
+
 </style>

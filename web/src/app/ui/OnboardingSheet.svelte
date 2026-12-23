@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
+  import { onboardingSteps, stepIndex, type OnboardingStep } from "../../features/onboarding/state";
   import BottomSheet from "../../shared/ui/BottomSheet.svelte";
   import { postGoJson } from "../../shared/api/httpApi";
   import { getChatPage } from "../../shared/wb-chat/chatPage";
@@ -12,13 +13,14 @@
   import Calendar from "@lucide/svelte/icons/calendar";
   import Library from "@lucide/svelte/icons/library";
 
-  let { connectOnly, bot, channels, loading, authError, canCorrect, onRefresh, onClose, onFinish }: {
+  let { connectOnly, bot, channels, loading, authError, canCorrect, initialStep, saving, onProgress, onRefresh, onClose, onFinish }: {
     connectOnly: boolean; bot: StudioBot | null; channels: StudioChannel[];
     loading: boolean; authError: string; canCorrect: boolean;
+    initialStep: OnboardingStep; saving: boolean; onProgress: (step: OnboardingStep) => void;
     onRefresh: () => Promise<void>; onClose: () => void; onFinish: () => void;
   } = $props();
 
-  let step = $state(0);
+  let step = $state(untrack(()=>connectOnly ? 0 : stepIndex(initialStep,canCorrect)));
   let kind = $state<"channel" | "supergroup">("channel");
   let connecting = $state(false);
   let attempted = $state(false);
@@ -48,7 +50,7 @@
     ...(canCorrect ? [{ title: "Помощник автора", text: "Придумайте идеи, напишите пост с нуля или улучшите свой текст. Результат можно проверить перед применением.", icon: Sparkles, preview: ["Написать пост", "Улучшить текст · Сократить"] }] : []),
     { title: "Проверьте, как выглядит пост", text: "Откройте вкладку «Превью», чтобы увидеть текст, фото и кнопку так, как их увидит читатель.", icon: Eye, preview: ["Редактор", "Превью"] },
     { title: "Публикуйте в удобное время", text: "Выберите канал и нажмите «Опубликовать». В подтверждении можно отправить пост сразу или выбрать дату и время.", icon: Calendar, preview: ["Отложить публикацию", "Дата и время"] },
-    { title: "Сохраняйте полезное", text: "В библиотеке находятся черновики, шаблоны, история и отложенные публикации. Текущий пост можно сохранить как шаблон во вкладке «Шаблоны».", icon: Library, preview: ["Черновики · Шаблоны", "История · Запланированные"] }
+    { title: "Сохраняйте полезное", text: "В библиотеке находятся черновики, шаблоны, история и отложенные публикации. Откройте «Черновики» и нажмите «Сохранить шаблон» у нужного поста.", icon: Library, preview: ["Черновики · Шаблоны", "История · Запланированные"] }
   ]);
   const current = $derived(step > 0 ? pages[step - 1] : null);
   const total = $derived(connectOnly ? 1 : pages.length + 1);
@@ -109,16 +111,20 @@
       void refreshUntilConnected(new Set(connected.map(c => c.id)));
     }
   }
+  function moveStep(nextStep: number) {
+    step=nextStep;
+    if(!connectOnly) onProgress(onboardingSteps(canCorrect)[step]);
+  }
   function next() {
     if (last) onFinish();
-    else step += 1;
+    else moveStep(step+1);
   }
 </script>
 
 <svelte:window onfocus={refreshOnReturn} />
 <svelte:document onvisibilitychange={refreshOnReturn} />
 
-<BottomSheet open={true} title={connectOnly ? "Подключение" : "Знакомство со студией автора"} subtitle={connectOnly ? "Каналы и группы WB Chat" : `Шаг ${step + 1} из ${total}`} {onClose}>
+<BottomSheet polished open={true} title={connectOnly ? "Подключение" : "Знакомство со студией автора"} subtitle={connectOnly ? "Каналы и группы WB Chat" : `Шаг ${step + 1} из ${total}`} {onClose}>
   {#if !connectOnly}
     <div class="progress" aria-label={`Шаг ${step + 1} из ${total}`}>
       {#each Array(total) as _, i}<span class={{ filled: i <= step }}></span>{/each}
@@ -174,12 +180,12 @@
   {#snippet footer()}
     <div class="actions">
       {#if step > 0}
-        <button type="button" class="secondary" onclick={() => step -= 1}>Назад</button>
+        <button type="button" class="secondary" disabled={saving} onclick={() => moveStep(step-1)}>Назад</button>
       {:else if !connectOnly}
-        <button type="button" class="secondary" onclick={onClose}>Пропустить</button>
+        <button type="button" class="secondary" disabled={saving} onclick={onClose}>Пропустить</button>
       {/if}
-      <button type="button" class="primary" onclick={next} disabled={connecting}>
-        {last ? (connectOnly ? "Готово" : "Начать работу") : step === 0 && !connected.length ? "Подключить позже" : "Далее"}
+      <button type="button" class="primary" onclick={next} disabled={connecting || saving}>
+        {saving ? "Сохраняем…" : last ? (connectOnly ? "Готово" : "Начать работу") : step === 0 && !connected.length ? "Подключить позже" : "Далее"}
       </button>
     </div>
   {/snippet}
@@ -211,4 +217,17 @@
   .example .emphasis { font-weight:600; color:var(--wb-accent); }
   .actions { display:flex; gap:8px; }
   .actions button { flex:1; }
+
+  .progress { gap: 4px; }
+  .hero-icon { flex: 0 0 32px; width: 32px; height: 32px; border-radius: 8px; background: none; color: var(--wb-polish-muted); }
+  .hero-icon :global(svg) { width: 24px; height: 24px; }
+  h2 { font-weight: 600; letter-spacing: 0; }
+  p, ol { color: var(--wb-polish-muted); }
+  .choice { gap: 4px; padding: 4px; border-radius: 10px; }
+  .choice button { min-height: 40px; padding: 8px; border-radius: 8px; }
+  .primary, .secondary { min-height: 44px; padding: 8px 12px; border-radius: 8px; }
+  .primary { color: var(--wb-polish-accent-text); }
+  .example { padding: 8px; gap: 4px; }
+  .example div { padding: 8px 12px; border-radius: 8px; }
+
 </style>

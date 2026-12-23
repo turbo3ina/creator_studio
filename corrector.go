@@ -136,7 +136,12 @@ func (c *aiConfig) generate(ctx context.Context, client *http.Client, text strin
 	case "style":
 		input = "Стиль: " + o.Style + "\n\nТекст поста:\n" + text
 	case "custom":
-		input = "Инструкция автора:\n" + o.Instruction + "\n\nТекст поста:\n" + text
+		input = "Инструкция автора:\n" + o.Instruction
+		if strings.TrimSpace(text) == "" {
+			prompt += "\nИсходного текста нет. Выполни инструкцию автора с нуля, верни только готовый текст до 4096 символов."
+		} else {
+			input += "\n\nТекст поста:\n" + text
+		}
 	}
 	body, err := json.Marshal(map[string]any{
 		"model": c.Model,

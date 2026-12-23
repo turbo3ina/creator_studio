@@ -35,6 +35,8 @@ func verifyBotConfig(ctx context.Context, b *botClient) error {
 	var me struct {
 		ID           int64
 		Username     string
+		FirstName    string `json:"first_name"`
+		LastName     string `json:"last_name"`
 		PagesGranted bool   `json:"pages_granted"`
 		PagesKey     string `json:"pages_key"`
 	}
@@ -43,6 +45,7 @@ func verifyBotConfig(ctx context.Context, b *botClient) error {
 	}
 	b.id = me.ID
 	b.username = me.Username
+	b.name = strings.TrimSpace(me.FirstName + " " + me.LastName)
 	if !me.PagesGranted || me.PagesKey == "" {
 		slog.Warn("Проверьте доступ бота к мини-приложениям WB Chat")
 	}

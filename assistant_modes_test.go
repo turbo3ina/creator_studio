@@ -50,3 +50,43 @@ func TestAuthorModes(t *testing.T) {
 		}
 	}
 }
+
+func TestCustomTaskWithoutDraft(t *testing.T) {
+	svc, bot := fakeChat(t)
+	calls := 0
+	ai := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		var request struct {
+			Messages []struct{ Role, Content string }
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil || len(request.Messages) != 2 {
+			t.Errorf("wrong AI request: %v", err)
+		} else if !strings.Contains(request.Messages[0].Content, "Исходного текста нет") ||
+			!strings.Contains(request.Messages[1].Content, "Напиши анонс") ||
+			strings.Contains(request.Messages[1].Content, "Текст поста:") {
+			t.Errorf("custom task must be sent as an instruction without draft: %+v", request.Messages)
+		}
+		w.Write([]byte(`{"choices":[{"message":{"content":"Готовый анонс"}}]}`))
+	}))
+	defer ai.Close()
+	a := &api{bot: bot, store: NewChatStore(), ai: &aiConfig{URL: ai.URL, Token: "test", Model: "test"}}
+	server := httptest.NewServer(newMux(a))
+	defer server.Close()
+	scriptLaunch(svc, 42, "Автор", false, "")
+	if status, body := postJSON(t, server.URL+"/api/ai/correct", `{"launch":"data","agent":"custom","text":"","instruction":"Напиши анонс"}`); status != 200 || !strings.Contains(body, "Готовый анонс") {
+		t.Fatalf("valid custom task: %d %s", status, body)
+	}
+	scriptLaunch(svc, 42, "Автор", false, "")
+	if status, _ := postJSON(t, server.URL+"/api/ai/correct", `{"launch":"data","agent":"custom","text":"","instruction":" "}`); status != 400 {
+		t.Fatalf("blank instruction: %d", status)
+	}
+	if status, _ := postJSON(t, server.URL+"/api/ai/correct", `{"launch":"data","agent":"editor","text":""}`); status != 400 {
+		t.Fatalf("blank editor action: %d", status)
+	}
+	if status, _ := postJSON(t, server.URL+"/api/ai/correct", `{"agent":"custom","text":"","instruction":"Напиши анонс"}`); status != 401 {
+		t.Fatalf("unauthorized task: %d", status)
+	}
+	if calls != 1 {
+		t.Fatalf("AI was called %d times, want 1", calls)
+	}
+}

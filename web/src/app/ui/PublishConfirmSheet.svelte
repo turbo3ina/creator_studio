@@ -53,6 +53,7 @@
 </script>
 
 <BottomSheet
+  polished
   bind:open
   title="Публикация поста"
   subtitle={channel
@@ -266,4 +267,11 @@
     opacity: 0.45;
     cursor: not-allowed;
   }
+
+  .switch-list { gap: 16px; }
+  .sw-title { font-size: 14px; font-weight: 500; }
+  .sw-sub { color: var(--wb-polish-muted); }
+  .btn-sec, .btn-pri { min-height: 44px; border-radius: 8px; padding: 8px 12px; font-size: 14px; }
+  .btn-pri { color: var(--wb-polish-accent-text); }
+
 </style>

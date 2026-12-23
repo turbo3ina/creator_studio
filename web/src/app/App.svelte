@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { session } from "../shared/api/httpApi";
+  import { session, currentOnboarding, saveOnboarding } from "../shared/api/httpApi";
+  import { terminal, type OnboardingStep, type OnboardingStatus } from "../features/onboarding/state";
   import { onMount } from "svelte";
   import ChannelSelector from "../features/channels/ChannelSelector.svelte";
   import PostEditor from "../features/editor/PostEditor.svelte";
@@ -22,11 +23,23 @@
   const hostBridge = createHostBridge(studio);
 
   let connectOnly = $state(false);
-  const onboardingKey = "studio_onboarding_v1_" + window.studioAccount;
+  let onboardingStep = $state<OnboardingStep>("connect");
+  let onboardingSaving = $state(false);
 
-  function openOnboarding(onlyConnect = false) {
+  function recordOnboarding(status: OnboardingStatus, step: OnboardingStep) {
+    return saveOnboarding({status,step}).catch(() => {
+      if (status !== "in_progress") studio.toast.show("Знакомство сохранено на устройстве. Повторим синхронизацию при входе.");
+    });
+  }
+  function openOnboarding(onlyConnect = false, step: OnboardingStep = "connect") {
     connectOnly = onlyConnect;
+    onboardingStep = step;
     studio.onboardingOpen = true;
+    if (!onlyConnect) void recordOnboarding("in_progress",step);
+  }
+  function progressOnboarding(step: OnboardingStep) {
+    onboardingStep = step;
+    if (!connectOnly) void recordOnboarding("in_progress",step);
   }
 
   async function refreshConnectedChannels() {
@@ -36,11 +49,14 @@
     if (added.length === 1 && studio.channels.selectedId === null) studio.selectChannel(added[0].id);
   }
 
-  function closeOnboarding() {
-    studio.onboardingOpen = false;
+  async function closeOnboarding(status: "completed" | "skipped") {
+    if (onboardingSaving) return;
     if (!connectOnly) {
-      try { localStorage.setItem(onboardingKey, "done"); } catch { /* storage unavailable */ }
+      onboardingSaving=true;
+      try { await recordOnboarding(status,status==="completed" ? "library" : onboardingStep); }
+      finally { onboardingSaving=false; }
     }
+    studio.onboardingOpen = false;
   }
 
   hostBridge.setupEffects();
@@ -48,11 +64,8 @@
   onMount(() => {
     const unmountBridge = hostBridge.mount();
     studio.init();
-    try {
-      if (!localStorage.getItem(onboardingKey)) openOnboarding();
-    } catch {
-      openOnboarding();
-    }
+    const saved=currentOnboarding();
+    if (!terminal(saved)) openOnboarding(false,saved.step);
     return () => {
       unmountBridge();
       studio.destroy();
@@ -70,6 +83,7 @@
     hasBridge={studio.canInteract}
     draftsCount={studio.drafts.items.length}
     libraryOpen={studio.activeTab === "library"}
+    compact={studio.activeTab !== "editor"}
     bind:modalOpen={studio.channelPickerOpen}
     onSelect={(id) => studio.selectChannel(id)}
     onHelp={() => openOnboarding()}
@@ -242,8 +256,11 @@
       authError={studio.channels.authError}
       canCorrect={session.canCorrect}
       onRefresh={refreshConnectedChannels}
-      onClose={closeOnboarding}
-      onFinish={() => { closeOnboarding(); studio.setTab("editor"); }}
+      initialStep={onboardingStep}
+      saving={onboardingSaving}
+      onProgress={progressOnboarding}
+      onClose={() => void closeOnboarding("skipped")}
+      onFinish={() => { void closeOnboarding("completed").then(()=>studio.setTab("editor")); }}
     />
   {/if}
   <Toast message={studio.toast.message} />

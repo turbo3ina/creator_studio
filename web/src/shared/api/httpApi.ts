@@ -1,4 +1,5 @@
 import { deletedDefaultsStorageKey, readDeletedDefaultTemplateIds, isDefaultTemplate } from "../../features/templates/templatesStore";
+import { NEW_ONBOARDING, parseOnboarding, reconcileOnboarding, terminal, type OnboardingState } from "../../features/onboarding/state";
 import { getChatPage } from "../wb-chat/chatPage";
 import { MAX_TEXT_UTF16, renderEntitiesToHtml } from "../wb-chat/serializer";
 import type {
@@ -31,8 +32,10 @@ interface GoSessionResponse {
   userId: number;
   botId: number;
   botUsername?: string;
+  botName?: string;
   canCorrect: boolean;
   libraryDB?: boolean;
+  onboarding?: OnboardingState;
 }
 
 interface LocalGoState {
@@ -68,12 +71,14 @@ function saveLocalState(state: LocalGoState, required = false): void {
 export async function postGoJson<T>(
   path: string,
   payload: Record<string, unknown>,
+  keepalive = false,
 ): Promise<T> {
   const launch = getChatPage()?.initData || "";
   const res = await fetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ launch, ...payload }),
+    keepalive,
   });
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
@@ -165,9 +170,48 @@ export async function libraryList(): Promise<LibraryItems> {
 }
 
 let sentOnce = false;
+function onboardingKey() { return "studio_onboarding_v1_" + window.studioAccount; }
+function readLocalOnboarding(): OnboardingState {
+  try { return parseOnboarding(localStorage.getItem(onboardingKey())); }
+  catch { return {...NEW_ONBOARDING}; }
+}
+function cacheOnboarding(state: OnboardingState) {
+  try { localStorage.setItem(onboardingKey(),JSON.stringify(state)); } catch { /* storage unavailable */ }
+}
+let onboardingWrites: Promise<unknown> = Promise.resolve();
+export function currentOnboarding(): OnboardingState {
+  return session.onboarding || {...NEW_ONBOARDING};
+}
+export async function saveOnboarding(state: OnboardingState): Promise<void> {
+  const prior=currentOnboarding();
+  // Never downgrade completion, even while the user is revisiting help.
+  if (prior.status === "completed" || (terminal(prior) && state.status !== "completed")) return;
+  session.onboarding=state;
+  cacheOnboarding(state);
+  if (!session.libraryDB) return;
+  const run=onboardingWrites.catch(()=>{}).then(async()=>{
+    const saved=await postGoJson<OnboardingState>("/api/onboarding",{...state},true);
+    if(session.onboarding===state || saved.status==="completed") {
+      session.onboarding=saved;cacheOnboarding(saved);
+    }
+  });
+  onboardingWrites=run;
+  await run;
+}
 export async function authenticate() {
   session = await postGoJson<GoSessionResponse>("/session", {});
   window.studioAccount = session.botId + "_" + session.userId;
+  const local=readLocalOnboarding();
+  if (!session.libraryDB) { session.onboarding=local;return; }
+  const remote=session.onboarding || {...NEW_ONBOARDING};
+  const pending=reconcileOnboarding(remote,local);
+  if (pending) {
+    // Migrate old local completion and retry a failed terminal write. Retain
+    // local completion if the network fails rather than displaying the tour again.
+    try { session.onboarding=await postGoJson<OnboardingState>("/api/onboarding",{...pending},true); }
+    catch { session.onboarding=pending; }
+  } else session.onboarding=remote;
+  cacheOnboarding(session.onboarding);
 }
 export function postPayload(p: PublishPostInput) {
   return {
@@ -192,11 +236,12 @@ export const httpApi: StudioApiClient = {
       chats: GoChatInfo[];
       partial: boolean;
     }>("/chats", {});
+    const botName = session.botName?.trim() || session.botUsername || "Бот";
     if (session.canSend && !sentOnce)
-      chats.push({ id: 0, title: "Личный чат с ботом", type: "personal" });
+      chats.push({ id: 0, title: botName, type: "personal" });
     const titles = chats.map((c) => c.title);
     for (const c of chats)
-      if (titles.indexOf(c.title) !== titles.lastIndexOf(c.title))
+      if (c.type !== "personal" && titles.indexOf(c.title) !== titles.lastIndexOf(c.title))
         c.title += " · " + c.id;
     const cpUser = getChatPage()?.initDataUnsafe?.user;
 
@@ -216,7 +261,7 @@ export const httpApi: StudioApiClient = {
       bot: {
         id: session.botId,
         username: session.botUsername,
-        first_name: "WB Studio",
+        first_name: botName,
         pages_granted: true,
       },
       user: cachedUser,

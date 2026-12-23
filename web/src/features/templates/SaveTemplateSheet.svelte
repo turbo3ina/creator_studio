@@ -40,7 +40,7 @@
   }
 </script>
 
-<BottomSheet bind:open title="Сохранить как шаблон" {onClose}>
+<BottomSheet polished bind:open title="Сохранить как шаблон" {onClose}>
   <form class="tpl-form" onsubmit={handleSubmit}>
     <label class="field-group">
       <span>Название</span>
@@ -151,4 +151,11 @@
     opacity: 0.45;
     cursor: not-allowed;
   }
+
+  .tpl-form { gap: 12px; }
+  .field-group { gap: 4px; color: var(--wb-polish-muted); }
+  .field { min-height: 44px; padding: 12px; border-radius: 8px; font-size: 14px; }
+  .btn-pri, .btn-sec { min-height: 44px; border-radius: 8px; font-size: 14px; }
+  .btn-pri { color: var(--wb-polish-accent-text); }
+
 </style>

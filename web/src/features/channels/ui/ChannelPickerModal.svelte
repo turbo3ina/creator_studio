@@ -34,9 +34,10 @@
   );
 </script>
 
-<BottomSheet {open} title="Выбор канала" {onClose}>
+<BottomSheet polished {open} title="Выбор канала" {onClose}>
   <input
     type="search"
+    aria-label="Найти канал или группу"
     placeholder="Найти канал или группу"
     bind:value={search}
     onkeydown={(e) => {
@@ -51,6 +52,7 @@
       {#each matches as ch (ch.id)}
         <button
           type="button"
+          aria-pressed={ch.id === selectedChannelId}
           class={["ch-item", ch.id === selectedChannelId && "active"]}
           onclick={() => onPick(ch.id)}
         >
@@ -67,7 +69,7 @@
             <div class="sub">
               {ch.canPublish
                 ? ch.type === "personal"
-                  ? "Один раз за запуск"
+                  ? "Чат с ботом"
                   : ch.type === "channel"
                     ? "Канал"
                     : "Группа"
@@ -244,4 +246,15 @@
     border-radius: 10px;
     cursor: pointer;
   }
+
+  input { padding: 12px; margin-bottom: 0; min-height: 44px; border-radius: 8px; }
+  .sheet-list { margin: 0; }
+  .ch-item { min-height: 56px; padding: 8px 0; gap: 8px; }
+  .ch-item.active { border-radius: 8px; padding-left: 8px; padding-right: 8px; }
+  .title-line { gap: 4px; }
+  .sub, .empty-channels, .connect-box { color: var(--wb-polish-muted); }
+  .status-err { font-weight: 500; background: none; padding: 0; }
+  .btn-connect { color: var(--wb-polish-accent-text); min-height: 44px; border-radius: 8px; }
+  .btn-refresh { min-height: 40px; border-radius: 8px; }
+
 </style>

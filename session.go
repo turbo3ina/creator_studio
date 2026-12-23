@@ -26,10 +26,12 @@ type webRequest struct {
 	RequestKey string
 	Entities   []entity
 	AssistantOptions
-	Launch      string `json:"launch"`
-	Text        string `json:"text"`
-	ChatID      int64  `json:"chat_id"`
-	ConnectType string `json:"connectType"`
+	Launch           string `json:"launch"`
+	Text             string `json:"text"`
+	ChatID           int64  `json:"chat_id"`
+	ConnectType      string `json:"connectType"`
+	OnboardingStatus string `json:"status"`
+	OnboardingStep   string `json:"step"`
 }
 
 // api serves the mini app endpoints over one bot and the chat store.
@@ -113,9 +115,23 @@ func (a *api) session(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
+	state := onboardingState{Status: "new", Step: "connect"}
+	if a.store.db != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		var err error
+		state, err = a.store.db.visitUser(ctx, data.User)
+		if err != nil {
+			writeJSON(w, 503, params{"reason": "Не удалось загрузить данные пользователя. Повторите вход."})
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"userId": data.User.ID, "botId": a.bot.id, "name": data.User.FirstName,
+		"onboarding": state,
+		"userId":     data.User.ID, "botId": a.bot.id, "name": data.User.FirstName,
 		"botUsername": a.bot.username,
+		"botName":     a.bot.name,
 		"canSend":     canSendOnce(data),
 		"canCorrect":  a.ai != nil,
 		"libraryDB":   a.store.db != nil,

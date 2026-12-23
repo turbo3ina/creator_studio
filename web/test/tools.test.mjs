@@ -322,3 +322,21 @@ test("reopening a publication reconstructs UTF-16 formatting and multiline block
   const escaped=editorDocFromEntities("unsafe",[{type:"text_link",offset:0,length:6,url:"javascript:alert(1)"}]);
   assert.ok(!JSON.stringify(escaped).includes("javascript"));
 });
+
+import { parseOnboarding, reconcileOnboarding, stepIndex, onboardingSteps, terminal } from "../src/features/onboarding/state.ts";
+test("onboarding uses stable steps, migrates local history and never resets server completion", () => {
+  const started = {status:"in_progress",step:"preview"};
+  const done = {status:"completed",step:"library"};
+  const fresh = {status:"new",step:"connect"};
+  assert.deepEqual(parseOnboarding("done"),{status:"legacy",step:"connect"});
+  assert.equal(terminal(parseOnboarding("done")),true);
+  assert.deepEqual(parseOnboarding("malformed"),fresh);
+  assert.deepEqual(parseOnboarding(JSON.stringify(started)),started);
+  assert.deepEqual(parseOnboarding(JSON.stringify({status:"completed",step:"editor"})),fresh);
+  assert.deepEqual(reconcileOnboarding(fresh,done),done);
+  assert.deepEqual(reconcileOnboarding(fresh,started),started);
+  assert.equal(reconcileOnboarding(done,started),null);
+  assert.equal(reconcileOnboarding(started,{status:"in_progress",step:"editor"}),null);
+  assert.equal(onboardingSteps(false)[stepIndex("assistant",false)],"preview");
+  assert.equal(onboardingSteps(true)[stepIndex("library",true)],"library");
+});

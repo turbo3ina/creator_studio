@@ -5,10 +5,12 @@
     templates = [],
     onUseTemplate,
     onDeleteTemplate,
+    onOpenDrafts,
   }: {
     templates: PostTemplate[];
     onUseTemplate: (tpl: PostTemplate) => void;
     onDeleteTemplate: (id: string) => void;
+    onOpenDrafts: () => void;
   } = $props();
 
   let selectedCat = $state("Все");
@@ -18,6 +20,8 @@
     for (const t of templates) set.add(t.category);
     return [...set];
   });
+
+  $effect(() => { if (!categories.includes(selectedCat)) selectedCat = "Все"; });
 
   const filtered = $derived(
     selectedCat === "Все"
@@ -32,6 +36,7 @@
       {#each categories as cat (cat)}
         <button
           type="button"
+          aria-pressed={selectedCat === cat}
           class={["cat-pill", selectedCat === cat && "active"]}
           onclick={() => (selectedCat = cat)}
         >
@@ -70,6 +75,8 @@
           </button>
         </div>
       </article>
+    {:else}
+      <div class="tpl-empty">Шаблонов пока нет<br><button type="button" class="btn-sec" onclick={onOpenDrafts}>Перейти к черновикам</button></div>
     {/each}
   </div>
 </div>
@@ -208,4 +215,20 @@
     background: transparent;
     color: var(--wb-muted);
   }
+
+  .tpl-wrap { gap: 12px; }
+  .tpl-grid { gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
+  .cat-pills { gap: 4px; }
+  .cat-pill { min-height: 36px; border-radius: 8px; padding: 8px 12px; color: var(--wb-polish-muted); }
+  .tpl-card { gap: 8px; padding: 12px; border-radius: 12px; }
+  .tpl-cat, .tpl-cat.custom { padding: 0; border-radius: 0; background: none; color: var(--wb-polish-muted); font-size: 12px; font-weight: 500; }
+  .tpl-name { font-size: 16px; font-weight: 600; }
+  .tpl-desc, .tpl-meta-chip { color: var(--wb-polish-muted); font-size: 12px; }
+  .tpl-preview { font-size: 14px; padding: 8px; border-radius: 8px; }
+  .tpl-actions { gap: 8px; }
+  .btn-pri, .btn-sec { min-height: 40px; padding: 8px; border-radius: 8px; font-size: 13px; font-weight: 600; }
+  .btn-sec { color: var(--wb-polish-muted); }
+  .tpl-empty { grid-column: 1 / -1; border: 1px solid var(--wb-sep); border-radius: 12px; background: var(--wb-surface); text-align: center; padding: 24px 12px; color: var(--wb-polish-muted); }
+  .tpl-empty button { margin-top: 12px; cursor: pointer; }
+
 </style>

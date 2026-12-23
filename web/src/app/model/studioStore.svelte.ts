@@ -229,6 +229,7 @@ export class StudioStore {
   }
 
   async deleteDraft(id: string): Promise<void> {
+    if (!(await this.dialog.confirm("Черновик будет удалён из библиотеки.", {title: "Удалить черновик?", confirmLabel: "Удалить", destructive: true}))) return;
     try {
       await this.drafts.remove(id);
       if (this.composer.activeDraftId === id) {

@@ -15,6 +15,7 @@
     hasBridge = false,
     draftsCount = 0,
     libraryOpen = false,
+    compact = false,
     modalOpen = $bindable(false),
     onSelect,
     onRefresh,
@@ -30,6 +31,7 @@
     hasBridge: boolean;
     draftsCount: number;
     libraryOpen: boolean;
+    compact?: boolean;
     modalOpen: boolean;
     onSelect: (id: number) => void;
     onRefresh: () => void;
@@ -51,7 +53,7 @@
   }
 </script>
 
-<header class="topbar">
+<header class={["topbar", compact && "compact-header"]}>
   <div class="topbar-row">
     <button
       type="button"
@@ -88,9 +90,10 @@
       class={["lib-btn", libraryOpen && "active"]}
       onclick={onToggleLibrary}
       aria-pressed={libraryOpen}
+      aria-label={compact ? `Библиотека${draftsCount ? " " + draftsCount : ""}` : undefined}
     >
       <FileText size={14} strokeWidth={1.9} />
-      <span>Библиотека</span>
+      <span class="lib-label">Библиотека</span>
       {#if draftsCount > 0}
         <span class="lib-count">{draftsCount}</span>
       {/if}
@@ -256,4 +259,13 @@
     font-size: 12px;
     line-height: 1.4;
   }
+
+  @media (max-width: 390px) {
+    .compact-header .lib-label { display: none; }
+    .compact-header .lib-btn { height: 40px; min-width: 40px; padding: 0 8px; gap: 4px; }
+    .compact-header .help-btn { width: 40px; height: 40px; }
+    .compact-header .channel-trigger { height: 40px; }
+    .compact-header .lib-count { background: none; padding: 0; font-size: 12px; font-weight: 500; }
+  }
+
 </style>

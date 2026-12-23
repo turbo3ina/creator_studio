@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Check from "@lucide/svelte/icons/check";
   import BottomSheet from "../../shared/ui/BottomSheet.svelte";
   import type { AiAssistResult } from "./assistant";
   import { postGoJson } from "../../shared/api/httpApi";
@@ -26,10 +27,10 @@
     ["expand", "Развить мысль"],
     ["headline", "Заголовок"],
     ["editor", "Улучшить текст"],
-    ["corrector", "Исправить ошибки"],
+    ["corrector", "Исправить"],
     ["shortener", "Сократить"],
-    ["style", "Изменить стиль"],
     ["hook", "Хук + призыв"],
+    ["style", "Изменить стиль"],
     ["custom", "Своя задача"],
   ];
   let selected = $state(0);
@@ -47,6 +48,7 @@
   const source = $derived(
     (selected < 2 && brief[selected].trim()) || currentText,
   );
+  const canRun = $derived(key === "custom" ? !!customPrompt.trim() : !!source.trim());
   let revision = 0;
   function clear() {
     revision++;
@@ -58,6 +60,7 @@
     if (!open) clear();
   });
   async function trigger() {
+    if (!canRun || busy) return;
     clear();
     const id = revision;
     busy = true;
@@ -81,7 +84,7 @@
       const adapted = analyzeAndAdaptPaste(data.text);
       result = {
         actionLabel: presets[selected][1],
-        summary: "Проверьте текст перед заменой",
+        summary: currentText.trim() ? "Проверьте текст перед заменой" : "Проверьте текст перед добавлением",
         originalText: currentText,
         adaptedText: adapted.adaptedText,
         adaptedHtml: adapted.adaptedHtml,
@@ -98,14 +101,15 @@
 <BottomSheet
   {open}
   title="ИИ-помощник"
-  subtitle={currentText.trim()
-    ? "Улучшение, сокращение и адаптация текста"
-    : "Сгенерировать черновик по теме или тезисам"}
+  polished
+  subtitle={group === 2 ? "Опишите свою задачу" : group === 1 ? "Выберите действие для текста в редакторе" : "Создайте текст по теме или тезисам"}
   {onClose}
 >
   <div class="tabs">
     {#each ["Создать", "Редактировать", "Своя задача"] as title, i}
       <button
+        type="button"
+        aria-pressed={group === i}
         class={{ chosen: group === i }}
         onclick={() => {
           clear();
@@ -120,11 +124,13 @@
       {#each presets as p, i}
         {#if group === 0 ? i < 4 : i >= 4 && i < presets.length - 1}
           <button
+            type="button"
+            aria-pressed={selected === i}
             class={["preset-btn", selected === i && "active"]}
             onclick={() => {
               clear();
               selected = i;
-            }}><span class="p-lbl">{p[1]}</span></button
+            }}><span class="p-lbl">{p[1]}</span>{#if selected === i}<Check size={16} strokeWidth={1.75} />{/if}</button
           >
         {/if}
       {/each}
@@ -159,20 +165,16 @@
       class="prompt-input"
       bind:value={customPrompt}
       oninput={clear}
-      placeholder="Что сделать с текстом?"
+      aria-label="Своя задача"
+      placeholder="Опишите задачу, например: написать анонс распродажи"
     ></textarea>
   {/if}
-  {#if !source.trim() && selected >= 2}<small
-      >Сначала добавьте текст в редактор.</small
-    >{/if}
-  <button
-    class="prompt-send"
-    disabled={busy ||
-      !source.trim() ||
-      (key === "custom" && !customPrompt.trim())}
-    onclick={trigger}
-    >{key === "custom" ? "Выполнить задачу" : presets[selected][1]}</button
-  >
+  {#if !source.trim() && selected >= 2 && key !== "custom"}<small>Сначала добавьте текст в редактор</small>{/if}
+  {#if !result}
+    <button type="button" class="prompt-send" disabled={busy || !canRun} onclick={trigger}>
+      {key === "custom" ? "Выполнить задачу" : presets[selected][1]}
+    </button>
+  {/if}
   {#if error}<span role="alert">{error}</span>{/if}
   {#if busy}
     <div class="thinking-box">
@@ -183,23 +185,26 @@
     <AiResultCard
       {result}
       segments={inlineDiff.segments}
-      onOpenFullDiff={() => result && onOpenFullDiff(result)}
-      onRetry={trigger}
-      onApply={() => {
-        if (result) {
-          onApplyResult(result);
-          onClose();
-        }
-      }}
     />
   {/if}
+  {#snippet footer()}
+    {#if result}
+      <div class="result-actions">
+        <button type="button" class="result-secondary" onclick={() => result && onOpenFullDiff(result)}>Сравнить</button>
+        <button type="button" class="result-secondary" onclick={trigger}>Ещё вариант</button>
+        <button type="button" class="prompt-send result-apply" onclick={() => {
+          if (result) { onApplyResult(result); onClose(); }
+        }}>Применить в редактор</button>
+      </div>
+    {/if}
+  {/snippet}
 </BottomSheet>
 
 <style>
   .tabs {
     display: flex;
     gap: 4px;
-    padding: 3px;
+    padding: 4px;
     background: var(--wb-bg-sec);
     border-radius: 11px;
   }
@@ -209,36 +214,40 @@
     color: inherit;
     border: none;
     border-radius: 8px;
-    font-size: 12px;
-    padding: 9px 2px;
+    font-size: 13px;
+    min-height: 36px;
+    padding: 8px 4px;
+    cursor: pointer;
   }
   .tabs .chosen {
     background: var(--wb-surface);
     color: var(--wb-link);
   }
   small {
-    color: var(--wb-muted);
+    color: var(--wb-polish-muted, var(--wb-muted));
   }
   .prompt-send {
-    min-height: 42px;
+    min-height: 44px;
   }
 
   .presets-grid {
     display: grid;
-    gap: 7px;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 8px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .preset-btn {
     border: 1px solid var(--wb-sep);
     background: var(--wb-bg);
-    border-radius: 10px;
-    padding: 9px 10px;
+    border-radius: 8px;
+    min-height: 44px;
+    padding: 8px;
     text-align: left;
     cursor: pointer;
     display: flex;
-    flex-direction: column;
-    gap: 2px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
     transition:
       border-color 0.14s,
       background 0.14s;
@@ -253,10 +262,13 @@
     background: color-mix(in srgb, var(--wb-accent) 9%, var(--wb-bg));
   }
 
-  .p-lbl {
-    font-weight: 600;
-    font-size: 12.5px;
-  }
+  .preset-btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .preset-btn :global(svg) { flex-shrink: 0; color: var(--wb-accent); }
+  .p-lbl { font-weight: 500; font-size: 13px; }
+  .result-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .result-secondary { min-height: 40px; background: var(--wb-surface); border: 1px solid var(--wb-sep); border-radius: 8px; color: var(--wb-text); cursor: pointer; font-size: 13px; }
+  .result-apply { grid-column: 1 / -1; }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 
   .prompt-input {
     flex: none;
@@ -265,8 +277,8 @@
     border: 1px solid var(--wb-sep);
     border-radius: 10px;
     background: var(--wb-bg);
-    padding: 9px 11px;
-    font-size: 13px;
+    padding: 12px;
+    font-size: 14px;
     outline: none;
   }
 
@@ -278,7 +290,7 @@
     border: 0;
     border-radius: 10px;
     background: var(--wb-accent);
-    color: var(--wb-accent-text);
+    color: var(--wb-polish-accent-text, var(--wb-accent-text));
     padding: 0 14px;
     font-size: 13px;
     font-weight: 600;
@@ -298,13 +310,13 @@
     border-radius: 10px;
     background: color-mix(in srgb, var(--wb-text) 5%, transparent);
     font-size: 13px;
-    color: var(--wb-muted);
+    color: var(--wb-polish-muted, var(--wb-muted));
   }
 
   .spinner {
     width: 15px;
     height: 15px;
-    border: 2px solid color-mix(in srgb, var(--wb-muted) 30%, transparent);
+    border: 2px solid color-mix(in srgb, var(--wb-polish-muted, var(--wb-muted)) 30%, transparent);
     border-top-color: var(--wb-text);
     border-radius: 50%;
     animation: spin 0.7s linear infinite;

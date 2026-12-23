@@ -82,6 +82,10 @@ func (s *ChatStore) connectChannels(ctx context.Context, dsn string, botID int64
 		pool.Close()
 		return errors.New("не удалось подготовить таблицу studio_library")
 	}
+	if err := db.initUsers(ctx); err != nil {
+		pool.Close()
+		return errors.New("не удалось подготовить таблицу studio_users")
+	}
 	s.db = db
 	return nil
 }

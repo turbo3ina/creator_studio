@@ -4,6 +4,7 @@ import (
 	"embed"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -32,6 +33,7 @@ func newMux(a *api) *http.ServeMux {
 	mux.Handle("GET /static/favicon.svg", http.FileServerFS(frontend))
 	mux.HandleFunc("POST /api/posts", a.post)
 	mux.HandleFunc("POST /api/library", a.library)
+	mux.HandleFunc("POST /api/onboarding", a.onboarding)
 	mux.HandleFunc("POST /api/scheduled", a.scheduled)
 	mux.HandleFunc("POST /api/reopen", a.reopenPost)
 	mux.HandleFunc("POST /api/cancel", a.cancelScheduled)
@@ -83,7 +85,7 @@ func (a *api) correctText(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 503, map[string]string{"reason": "Корректор не настроен."})
 		return
 	}
-	if !validPostText(req.Text) {
+	if !validPostText(req.Text) && !(req.Agent == "custom" && strings.TrimSpace(req.Text) == "" && utf16Len(req.Text) <= 4096) {
 		writeJSON(w, 400, map[string]string{"reason": "Введите текст до 4096 символов."})
 		return
 	}

@@ -1,5 +1,11 @@
 <script lang="ts">
-  let { target, content }: { target: HTMLElement | null; content: HTMLElement | null } = $props();
+  let { target, content, label = "Прокрутка текста", controls = "editor-content", outside = false }: {
+    target: HTMLElement | null;
+    content: HTMLElement | null;
+    label?: string;
+    controls?: string;
+    outside?: boolean;
+  } = $props();
 
   let top = $state(0);
   let height = $state(0);
@@ -13,7 +19,7 @@
     const page = target;
     if (!page) return;
     viewport = page.clientHeight;
-    const range = Math.max(0, page.scrollHeight - viewport);
+    const range = viewport > 0 ? Math.max(0, page.scrollHeight - viewport) : 0;
     const position = Math.max(0, Math.min(page.scrollTop, range));
     const thumbHeight = range ? Math.min(viewport, Math.max(28, viewport * viewport / page.scrollHeight)) : 0;
     maxScroll = range;
@@ -77,10 +83,10 @@
 
 {#if maxScroll > 0}
   <div
-    class={["scroll-thumb", dragging && "dragging"]}
+    class={["scroll-thumb", outside && "outside", dragging && "dragging"]}
     role="scrollbar"
-    aria-label="Прокрутка текста"
-    aria-controls="editor-content"
+    aria-label={label}
+    aria-controls={controls}
     aria-orientation="vertical"
     aria-valuemin={0}
     aria-valuemax={Math.round(maxScroll)}
@@ -106,6 +112,8 @@
     touch-action: none;
     cursor: ns-resize;
   }
+  /* Use the existing page padding as a rail for the external scrollbar. */
+  .scroll-thumb.outside { right: -10px; }
   .scroll-thumb::before {
     content: "";
     position: absolute;

@@ -8,6 +8,7 @@
   import AiAssistantModal from "../features/ai-assistant/AiAssistantModal.svelte";
   import AppDialog from "../shared/ui/AppDialog.svelte";
   import StudioTabs from "./ui/StudioTabs.svelte";
+  import OverlayScrollArea from "../shared/ui/OverlayScrollArea.svelte";
   import LibraryPanel from "./ui/LibraryPanel.svelte";
   import PublishConfirmSheet from "./ui/PublishConfirmSheet.svelte";
   import PublishResultModal from "./ui/PublishResultModal.svelte";
@@ -87,6 +88,7 @@
   />
 
   {#if studio.activeTab === "library"}
+    <OverlayScrollArea id="library-scroll" label="Прокрутка библиотеки">
     <LibraryPanel
       bind:section={studio.librarySection}
       drafts={studio.drafts.items}
@@ -97,6 +99,7 @@
       openingSavedPost={studio.openingSavedPost || studio.libraryLoading}
       onOpenHistoryPost={(post) => void studio.openHistoryPost(post)}
       onOpenScheduled={(job) => void studio.openScheduledPost(job)}
+      onCancelScheduled={(key) => studio.cancelScheduledPost(key)}
       onClose={() => studio.setTab("editor")}
       onNewPost={() => void studio.startNewPost()}
       onOpenDraft={(draft) => studio.openDraft(draft)}
@@ -105,6 +108,7 @@
       onDeleteTemplate={(id) => studio.deleteTemplate(id)}
       onCreateTemplate={(input) => studio.createTemplate(input)}
     />
+    </OverlayScrollArea>
   {/if}
   <div class="editing" hidden={studio.activeTab === "library"}>
     <StudioTabs
@@ -140,6 +144,7 @@
       </div>
 
       <div class="pane pane-preview">
+        <OverlayScrollArea id="preview-scroll" label="Прокрутка превью">
         <ReaderPreview
           channel={studio.channels.selected}
           user={studio.channels.user}
@@ -156,6 +161,7 @@
           button={studio.composer.button}
           hostColorScheme={hostBridge.colorScheme}
         />
+        </OverlayScrollArea>
       </div>
     </div>
 
@@ -274,12 +280,22 @@
     align-items: stretch;
   }
 
+  .pane-preview :global(.preview-frame) {
+    flex: 1 0 auto;
+  }
+
   .pane {
     display: flex;
     flex-direction: column;
     min-width: 0;
     min-height: 0;
     max-width: 100%;
+  }
+
+  .studio-shell[data-tab="preview"],
+  .studio-shell[data-tab="library"] {
+    height: 100dvh;
+    min-height: 0;
   }
 
   @media (max-width: 819px) {
@@ -305,15 +321,6 @@
       grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
       grid-template-rows: minmax(0, 1fr);
       align-items: stretch;
-    }
-    .pane-preview {
-      overflow-y: auto;
-      overscroll-behavior-y: contain;
-      scrollbar-width: thin;
-      scrollbar-color: color-mix(in srgb, var(--wb-text) 24%, transparent) transparent;
-    }
-    .pane-preview :global(.preview-frame) {
-      flex: 1 0 auto;
     }
   }
 

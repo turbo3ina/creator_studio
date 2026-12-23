@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +20,16 @@ func (db *channelDB) initLibrary(ctx context.Context) error {
  id text NOT NULL, item jsonb, updated_at bigint NOT NULL,
  PRIMARY KEY (bot_id,user_id,kind,id)
  )`)
+	return err
+}
+
+//go:embed web/src/features/templates/defaults.json
+var defaultTemplatesJSON string
+
+func (db *channelDB) seedDefaultTemplates(ctx context.Context, uid int64) error {
+	_, err := db.pool.Exec(ctx, `INSERT INTO studio_library(bot_id,user_id,kind,id,item,updated_at)
+ SELECT $1,$2,'template',value->>'id',value,$4 FROM jsonb_array_elements($3::jsonb)
+ ON CONFLICT(bot_id,user_id,kind,id) DO NOTHING`, db.botID, uid, defaultTemplatesJSON, time.Now().UnixMilli())
 	return err
 }
 
@@ -58,6 +69,9 @@ func (db *channelDB) changeLibrary(ctx context.Context, uid int64, req libraryRe
 
 func (db *channelDB) listLibrary(ctx context.Context, uid int64) (map[string][]json.RawMessage, error) {
 	list := map[string][]json.RawMessage{"draft": {}, "template": {}, "post": {}}
+	if err := db.seedDefaultTemplates(ctx, uid); err != nil {
+		return nil, err
+	}
 	rows, err := db.pool.Query(ctx, `SELECT kind,item FROM studio_library
  WHERE bot_id=$1 AND user_id=$2 AND item IS NOT NULL
  ORDER BY updated_at DESC,id`, db.botID, uid)
@@ -115,6 +129,10 @@ func (a *api) library(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Action != "delete" {
+		if in.Kind == "template" && (in.ID == "tpl_wb_picks" || in.ID == "tpl_announcement" || in.ID == "tpl_digest") {
+			writeJSON(w, 400, params{"reason": "Стандартные шаблоны создаются сервером"})
+			return
+		}
 		var item map[string]json.RawMessage
 		if len(in.Item) > 256<<10 || json.Unmarshal(in.Item, &item) != nil || item == nil {
 			writeJSON(w, 400, params{})

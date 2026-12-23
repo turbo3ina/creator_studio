@@ -153,6 +153,12 @@ func checkQueue(t *testing.T, dsn string) {
 	cancel(55, 409)
 	cancel(42, 200)
 	reopen()
+	a.sendDue(ctx, now.Add(2*time.Hour))
+	if s.Served("sendMessage") != 0 {
+		t.Fatal("cancelled post was sent")
+	}
+
+	reopen()
 	if len(a.queue.jobs) != 0 {
 		t.Fatal("cancel failed")
 	}

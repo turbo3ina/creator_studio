@@ -61,11 +61,11 @@ func TestLibraryPostgres(t *testing.T) {
 		return rows
 	}
 	r := list(42)
-	if len(r["draft"]) != 1 || r["draft"][0]["text"] != "new" || r["draft"][0]["userId"] != float64(42) || len(r["template"]) != 1 || len(r["post"]) != 1 {
+	if len(r["draft"]) != 1 || r["draft"][0]["text"] != "new" || r["draft"][0]["userId"] != float64(42) || len(r["template"]) != 4 || len(r["post"]) != 1 {
 		t.Fatal(r)
 	}
 	other := list(99)
-	if len(other["draft"])+len(other["template"])+len(other["post"]) != 0 {
+	if len(other["draft"])+len(other["post"]) != 0 || len(other["template"]) != 3 {
 		t.Fatal(other)
 	}
 	call(42, `{"launch":"data","action":"delete","kind":"draft","id":"draft_1"}`, 200)
@@ -74,6 +74,20 @@ func TestLibraryPostgres(t *testing.T) {
 	if len(list(42)["draft"]) != 0 {
 		t.Fatal("deleted draft resurrected")
 	}
+	// Removing a seeded default must never affect another user or be re-seeded.
+	call(42, `{"launch":"data","action":"delete","kind":"template","id":"tpl_wb_picks"}`, 200)
+	for _, item := range list(42)["template"] {
+		if item["id"] == "tpl_wb_picks" {
+			t.Fatal("deleted default restored")
+		}
+	}
+	if len(list(42)["template"]) != 3 || len(list(99)["template"]) != 3 {
+		t.Fatal("default templates not scoped")
+	}
+	call(99, `{"launch":"data","action":"delete","kind":"template","id":"tpl_announcement"}`, 200)
+	if len(list(99)["template"]) != 2 {
+		t.Fatal("second user's delete failed")
+	}
 	// Reload from separate connection, verify persistence and bot isolation.
 	restarted := NewChatStore()
 	if err := restarted.connectChannels(ctx, dsn, id); err != nil {
@@ -81,12 +95,13 @@ func TestLibraryPostgres(t *testing.T) {
 	}
 	defer restarted.db.pool.Close()
 	rows, err := restarted.db.listLibrary(ctx, 42)
-	if err != nil || len(rows["template"]) != 1 || len(rows["post"]) != 1 {
+	if err != nil || len(rows["template"]) != 3 || len(rows["post"]) != 1 {
 		t.Fatal(err, rows)
 	}
 	otherBot := &channelDB{pool: restarted.db.pool, botID: id + 1}
+	defer restarted.db.pool.Exec(ctx, "DELETE FROM studio_library WHERE bot_id=$1", id+1)
 	rows, err = otherBot.listLibrary(ctx, 42)
-	if err != nil || len(rows["template"])+len(rows["post"]) != 0 {
+	if err != nil || len(rows["template"]) != 3 || len(rows["post"]) != 0 {
 		t.Fatal(err, rows)
 	}
 }

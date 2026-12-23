@@ -14,6 +14,7 @@
   let jobs = $state<Job[]>([]);
   let error = $state("");
   let waiting = $state(true);
+  let cancelingKey = $state<string | null>(null);
   let version = 0;
   async function refresh() {
     const token = ++version;
@@ -30,12 +31,18 @@
     }
   }
   async function cancel(job: Job) {
+    if (cancelingKey) return;
+    cancelingKey = job.key;
     try {
-      await postGoJson("/api/cancel", { jobKey: job.key });
-      await refresh();
+      if (await onCancelScheduled(job.key)) {
+        version++;
+        jobs = jobs.filter(j => j.key !== job.key);
+        await refresh();
+      }
     } catch (e) {
-      error = String(e);
-    }
+      await refresh();
+      error = e instanceof Error ? e.message : String(e);
+    } finally { cancelingKey = null; }
   }
   $effect(() => {
     if (section !== "scheduled" && section !== "history") return;
@@ -67,6 +74,7 @@
     openingSavedPost = false,
     onOpenHistoryPost,
     onOpenScheduled,
+    onCancelScheduled,
     onClose,
     onNewPost,
     onOpenDraft,
@@ -84,6 +92,7 @@
     openingSavedPost: boolean;
     onOpenHistoryPost: (post: PublishedPost) => void;
     onOpenScheduled: (job: Job) => void;
+    onCancelScheduled: (jobKey: string) => Promise<boolean>;
     onClose: () => void;
     onNewPost: () => void;
     onOpenDraft: (draft: StudioDraft) => void;
@@ -178,10 +187,12 @@
             {j.text}
             {j.photos ? " · Фото " + j.photos : ""}
           </div>
-          <button type="button" class="btn-open" disabled={openingSavedPost || j.state === "sending"} onclick={() => onOpenScheduled(j)}>Открыть</button>
+          <button type="button" class="btn-open" disabled={openingSavedPost || !!cancelingKey || j.state === "sending"} onclick={() => onOpenScheduled(j)}>Открыть</button>
           {#if j.state === "pending"}<button
+              type="button"
               class="btn-del"
-              onclick={() => cancel(j)}>Отменить публикацию</button
+              disabled={!!cancelingKey}
+              onclick={() => cancel(j)}>{cancelingKey === j.key ? "Отменяем…" : "Отменить публикацию"}</button
             >
           {:else if j.state === "sending"}Отправляем…
           {:else}<span role="alert">Не отправлено · {j.reason}</span>{/if}
@@ -412,7 +423,7 @@
     color: var(--wb-accent);
   }
 
-  .btn-open:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-del:disabled, .btn-open:disabled { opacity: .45; cursor: not-allowed; }
 
   .btn-del {
     border: 1px solid var(--wb-sep);

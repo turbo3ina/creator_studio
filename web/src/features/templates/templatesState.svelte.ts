@@ -1,7 +1,6 @@
 import { libraryChange, usesLibraryDB } from "../../shared/api/httpApi";
 import type { PostButton, PostOptions } from "../../shared/types/studio";
 import {
-  BUILTIN_TEMPLATES,
   createCustomTemplate,
   deleteCustomTemplate,
   loadTemplates,
@@ -10,10 +9,10 @@ import {
 } from "./templatesStore";
 
 export class TemplatesState {
-  items = $state<PostTemplate[]>(loadTemplates());
+  items = $state<PostTemplate[]>(usesLibraryDB() ? [] : loadTemplates());
 
   setInitial(custom?: PostTemplate[]): void {
-    if (custom) this.items = [...custom, ...BUILTIN_TEMPLATES];
+    if (custom) this.items = custom;
   }
 
   async create(input: {

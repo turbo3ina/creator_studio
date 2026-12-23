@@ -1,3 +1,4 @@
+import { deletedDefaultsStorageKey, readDeletedDefaultTemplateIds, isDefaultTemplate } from "../../features/templates/templatesStore";
 import { getChatPage } from "../wb-chat/chatPage";
 import { MAX_TEXT_UTF16, renderEntitiesToHtml } from "../wb-chat/serializer";
 import type {
@@ -134,6 +135,8 @@ export async function libraryList(): Promise<LibraryItems> {
   let templates: LibraryItems["template"] = [];
   let templatesRaw: string | null = null;
   let templatesValid = false;
+  let deletedRaw: string | null = null;
+  try { deletedRaw=localStorage.getItem(deletedDefaultsStorageKey()); } catch { /* unavailable */ }
   try {
     templatesRaw = localStorage.getItem(key);
     const raw = JSON.parse(templatesRaw || "[]");
@@ -141,10 +144,11 @@ export async function libraryList(): Promise<LibraryItems> {
   } catch { /* leave unreadable local data untouched */ }
   for (const [kind, items] of [["draft", local.drafts], ["post", local.posts], ["template", templates]] as const) {
     for (const item of items) {
-      if (!item?.id) continue;
+      if (!item?.id || (kind === "template" && isDefaultTemplate(item.id))) continue;
       await libraryChange(kind, "import", item.id, item);
     }
   }
+  for (const id of readDeletedDefaultTemplateIds()) await libraryChange("template","delete",id);
   await libraryWrites;
   const result = await postGoJson<LibraryItems>("/api/library", {action: "list"});
   // Cleanup only after every import and a confirmed read. Do not retain
@@ -152,10 +156,11 @@ export async function libraryList(): Promise<LibraryItems> {
   try {
     if (localValid && localStorage.getItem(storageKey()) === localRaw) localStorage.removeItem(storageKey());
     if (templatesValid && localStorage.getItem(key) === templatesRaw) localStorage.removeItem(key);
+    if (localStorage.getItem(deletedDefaultsStorageKey()) === deletedRaw) localStorage.removeItem(deletedDefaultsStorageKey());
   } catch { /* repeat imports are idempotent */ }
   result.draft.sort((a,b) => b.updatedAt-a.updatedAt);
   result.post.sort((a,b) => b.publishedAt-a.publishedAt);
-  result.template.sort((a,b) => b.createdAt-a.createdAt);
+  result.template.sort((a,b) => Number(!!a.builtin)-Number(!!b.builtin) || (a.builtin && b.builtin ? a.createdAt-b.createdAt : b.createdAt-a.createdAt));
   return result;
 }
 

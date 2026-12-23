@@ -238,6 +238,13 @@ test("templatesStore loads built-ins and supports creating & deleting custom tem
   deleteCustomTemplate(created.id);
   const afterDelete = loadTemplates();
   assert.equal(afterDelete.length, BUILTIN_TEMPLATES.length);
+  assert.deepEqual(initial.map(t=>t.id),["tpl_wb_picks","tpl_announcement","tpl_digest"]);
+  deleteCustomTemplate("tpl_wb_picks");
+  assert.deepEqual(loadTemplates().map(t=>t.id),["tpl_announcement","tpl_digest"]);
+  globalThis.window = {studioAccount:"other_author"};
+  assert.equal(loadTemplates().length,3);
+  delete globalThis.window;
+  assert.equal(loadTemplates().length,2);
 });
 
 test("TipTap preserves UTF-16 offsets and formatting in WB Chat", () => {

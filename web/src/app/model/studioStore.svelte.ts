@@ -254,6 +254,13 @@ export class StudioStore {
     } finally { this.openingSavedPost = false; }
   }
 
+  async cancelScheduledPost(jobKey:string): Promise<boolean> {
+    if (!(await this.dialog.confirm("Пост будет снят с расписания и не отправится в чат.", {title:"Отменить публикацию?",confirmLabel:"Отменить публикацию"}))) return false;
+    await postGoJson("/api/cancel", {jobKey});
+    this.toast.show("Отложенная публикация отменена");
+    return true;
+  }
+
   async openScheduledPost(job: {key:string;state:string}): Promise<void> {
     if (this.openingSavedPost || this.libraryLoading || job.state === "sending") return;
     this.openingSavedPost = true;
@@ -361,6 +368,8 @@ export class StudioStore {
   }
 
   async deleteTemplate(id: string): Promise<void> {
+    const template = this.templates.items.find(t => t.id === id);
+    if (!template || !(await this.dialog.confirm(`Удалить шаблон «${template.name}»?`, {title:"Удалить шаблон?",confirmLabel:"Удалить"}))) return;
     try { await this.templates.remove(id); } catch { this.toast.show("Не удалось удалить шаблон"); return; }
     this.toast.show("Шаблон удалён");
   }

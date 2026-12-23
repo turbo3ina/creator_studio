@@ -21,7 +21,7 @@
   import EditorToolbar from "./ui/EditorToolbar.svelte";
   import LinkPopover from "./ui/LinkPopover.svelte";
   import MediaAttachments from "./ui/MediaAttachments.svelte";
-  import ScrollThumb from "./ui/ScrollThumb.svelte";
+  import ScrollThumb from "../../shared/ui/ScrollThumb.svelte";
   import EditorFooter from "./ui/EditorFooter.svelte";
   import CtaButtonSheet from "./ui/CtaButtonSheet.svelte";
   import type {

@@ -13,222 +13,32 @@ export interface PostTemplate {
   createdAt: number;
 }
 
-const STORAGE_KEY =
-  (globalThis.window?.studioAccount || "local") +
-  "_" +
-  "wb_author_studio_templates_v1";
+export function templatesStorageKey() {
+  return (globalThis.window?.studioAccount || "local") + "_wb_author_studio_templates_v1";
+}
 
-const DEFAULT_OPTIONS: PostOptions = {
-  disable_notification: false,
-  protect_content: false,
-  disable_web_page_preview: false,
-};
+export function deletedDefaultsStorageKey() {
+  return templatesStorageKey() + "_deleted_defaults";
+}
 
-export const BUILTIN_TEMPLATES: PostTemplate[] = [
-  {
-    id: "tpl_wb_picks",
-    name: "Подборка товаров WB",
-    category: "Подборка",
-    description:
-      "Структура для обзора 3 товаров со ссылками и кнопкой каталога",
-    builtin: true,
-    previewText:
-      "Подборка недели: 3 находки на WB\n• Товар #1 — почему стоит взять\n• Товар #2 — ...",
-    options: { ...DEFAULT_OPTIONS },
-    button: {
-      text: "Открыть подборку на WB",
-      url: "https://www.wildberries.ru/",
-      style: "primary",
-    },
-    createdAt: 1,
-    contentJson: {
-      type: "doc",
-      content: [
-        {
-          type: "paragraph",
-          content: [
-            {
-              type: "text",
-              text: "🛍 Подборка недели: 3 находки на Wildberries",
-              marks: [{ type: "bold" }],
-            },
-          ],
-        },
-        {
-          type: "paragraph",
-          content: [
-            { type: "text", text: "• " },
-            { type: "text", text: "Товар №1", marks: [{ type: "bold" }] },
-            { type: "text", text: " — краткое преимущество и " },
-            {
-              type: "text",
-              text: "артикул 00000000",
-              marks: [
-                {
-                  type: "link",
-                  attrs: { href: "https://www.wildberries.ru/" },
-                },
-              ],
-            },
-          ],
-        },
-        {
-          type: "paragraph",
-          content: [
-            { type: "text", text: "• " },
-            { type: "text", text: "Товар №2", marks: [{ type: "bold" }] },
-            { type: "text", text: " — почему понравился, цена и рейтинг" },
-          ],
-        },
-        {
-          type: "paragraph",
-          content: [
-            { type: "text", text: "• " },
-            { type: "text", text: "Товар №3", marks: [{ type: "bold" }] },
-            { type: "text", text: " — кому подойдёт лучше всего" },
-          ],
-        },
-        {
-          type: "blockquote",
-          content: [
-            {
-              type: "paragraph",
-              content: [
-                {
-                  type: "text",
-                  text: "Совет автора: сохраните пост, чтобы не потерять артикулы.",
-                },
-              ],
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    id: "tpl_announcement",
-    name: "Анонс и промокод",
-    category: "Анонс",
-    description: "Короткий анонс запуска или акции с промокодом под спойлером",
-    builtin: true,
-    previewText:
-      "Запускаем новинку уже сегодня!\nЧто внутри...\nПромокод: [спойлер]",
-    options: { ...DEFAULT_OPTIONS },
-    button: {
-      text: "Подробнее об акции",
-      url: "https://www.wildberries.ru/",
-      style: "success",
-    },
-    createdAt: 2,
-    contentJson: {
-      type: "doc",
-      content: [
-        {
-          type: "paragraph",
-          content: [
-            {
-              type: "text",
-              text: "🚀 Запускаем новинку уже сегодня!",
-              marks: [{ type: "bold" }],
-            },
-          ],
-        },
-        {
-          type: "paragraph",
-          content: [
-            {
-              type: "text",
-              text: "Коротко о главном: что изменилось и почему это ",
-            },
-            {
-              type: "text",
-              text: "важно для вас",
-              marks: [{ type: "italic" }],
-            },
-            { type: "text", text: "." },
-          ],
-        },
-        {
-          type: "paragraph",
-          content: [
-            { type: "text", text: "Промокод для первых читателей: " },
-            {
-              type: "text",
-              text: "PROMO2026",
-              marks: [{ type: "spoiler" }, { type: "bold" }],
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    id: "tpl_digest",
-    name: "Недельный дайджест",
-    category: "Дайджест",
-    description: "Итоги недели: 3 главных события и вопрос аудитории",
-    builtin: true,
-    previewText:
-      "Главное за неделю в канале\n1. Первая тема\n2. Вторая тема\n3. Третья тема",
-    options: { ...DEFAULT_OPTIONS, disable_web_page_preview: true },
-    button: null,
-    createdAt: 3,
-    contentJson: {
-      type: "doc",
-      content: [
-        {
-          type: "paragraph",
-          content: [
-            {
-              type: "text",
-              text: "🗞 Главное за неделю",
-              marks: [{ type: "bold" }],
-            },
-          ],
-        },
-        {
-          type: "paragraph",
-          content: [
-            { type: "text", text: "1. " },
-            { type: "text", text: "Первая новость", marks: [{ type: "bold" }] },
-            { type: "text", text: " — суть в одном предложении." },
-          ],
-        },
-        {
-          type: "paragraph",
-          content: [
-            { type: "text", text: "2. " },
-            { type: "text", text: "Вторая новость", marks: [{ type: "bold" }] },
-            { type: "text", text: " — суть в одном предложении." },
-          ],
-        },
-        {
-          type: "paragraph",
-          content: [
-            { type: "text", text: "3. " },
-            { type: "text", text: "Третья новость", marks: [{ type: "bold" }] },
-            { type: "text", text: " — суть в одном предложении." },
-          ],
-        },
-        {
-          type: "paragraph",
-          content: [
-            {
-              type: "text",
-              text: "Какую тему разобрать подробнее на следующей неделе? Голосуйте реакциями 👇",
-              marks: [{ type: "italic" }],
-            },
-          ],
-        },
-      ],
-    },
-  },
-];
+// One source of truth for both PostgreSQL seeding and local fallback.
+import defaults from "./defaults.json" with { type: "json" };
+export const BUILTIN_TEMPLATES = defaults as PostTemplate[];
+const DEFAULT_IDS = new Set(BUILTIN_TEMPLATES.map(t => t.id));
+export function isDefaultTemplate(id: string): boolean {
+  return DEFAULT_IDS.has(id);
+}
+export function readDeletedDefaultTemplateIds(): string[] {
+  try {
+    const ids = JSON.parse(localStorage.getItem(deletedDefaultsStorageKey()) || "[]");
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string" && DEFAULT_IDS.has(id)) : [];
+  } catch { return []; }
+}
 
 export function loadTemplates(): PostTemplate[] {
   let custom: PostTemplate[] = [];
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(templatesStorageKey());
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) custom = parsed;
@@ -236,7 +46,8 @@ export function loadTemplates(): PostTemplate[] {
   } catch {
     custom = [];
   }
-  return [...custom, ...BUILTIN_TEMPLATES];
+  const removed = new Set(readDeletedDefaultTemplateIds());
+  return [...custom.filter(t => !isDefaultTemplate(t.id)), ...BUILTIN_TEMPLATES.filter(t => !removed.has(t.id))];
 }
 
 export function createCustomTemplate(input: {
@@ -267,14 +78,14 @@ export function saveCustomTemplate(input: Parameters<typeof createCustomTemplate
   const tpl = createCustomTemplate(input);
   let existing: PostTemplate[] = [];
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(templatesStorageKey());
     if (raw) existing = JSON.parse(raw);
   } catch {
     existing = [];
   }
   existing.unshift(tpl);
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(existing.slice(0, 40)));
+    localStorage.setItem(templatesStorageKey(), JSON.stringify(existing.slice(0, 40)));
   } catch {
     // ignore quota
   }
@@ -282,15 +93,19 @@ export function saveCustomTemplate(input: Parameters<typeof createCustomTemplate
 }
 
 export function deleteCustomTemplate(id: string): void {
+  if (isDefaultTemplate(id)) {
+    localStorage.setItem(deletedDefaultsStorageKey(), JSON.stringify([...new Set([...readDeletedDefaultTemplateIds(), id])]));
+    return;
+  }
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(templatesStorageKey());
     if (!raw) return;
     const list: PostTemplate[] = JSON.parse(raw);
     localStorage.setItem(
-      STORAGE_KEY,
+      templatesStorageKey(),
       JSON.stringify(list.filter((t) => t.id !== id)),
     );
   } catch {
-    // ignore
+    throw new Error("Не удалось удалить шаблон");
   }
 }

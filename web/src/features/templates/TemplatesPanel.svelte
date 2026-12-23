@@ -72,15 +72,9 @@
           >
             Использовать
           </button>
-          {#if !tpl.builtin}
-            <button
-              type="button"
-              class="btn-sec"
-              onclick={() => onDeleteTemplate(tpl.id)}
-            >
-              Удалить
-            </button>
-          {/if}
+          <button type="button" class="btn-sec" onclick={() => onDeleteTemplate(tpl.id)}>
+            Удалить шаблон
+          </button>
         </div>
       </article>
     {/each}

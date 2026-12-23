@@ -31,7 +31,9 @@ func newMux(a *api) *http.ServeMux {
 	mux.Handle("GET /static/assets/", http.FileServerFS(frontend))
 	mux.Handle("GET /static/favicon.svg", http.FileServerFS(frontend))
 	mux.HandleFunc("POST /api/posts", a.post)
+	mux.HandleFunc("POST /api/library", a.library)
 	mux.HandleFunc("POST /api/scheduled", a.scheduled)
+	mux.HandleFunc("POST /api/reopen", a.reopenPost)
 	mux.HandleFunc("POST /api/cancel", a.cancelScheduled)
 
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {

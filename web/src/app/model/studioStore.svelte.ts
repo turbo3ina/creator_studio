@@ -3,11 +3,13 @@ import {
   postGoJson,
   postPayload,
   consumeDraft,
+  usesLibraryDB,
+  libraryList,
 } from "../../shared/api/httpApi";
 import { studioApi } from "../../shared/api";
 import { hasHostBridge, safeCall } from "../../shared/wb-chat/chatPage";
-import { MAX_TEXT_UTF16 } from "../../shared/wb-chat/serializer";
-import type { StudioDraft } from "../../shared/types/studio";
+import { editorDocFromEntities, MAX_TEXT_UTF16 } from "../../shared/wb-chat/serializer";
+import type { StudioDraft, PublishedPost, AttachedImage, PostButton, PostOptions, WbMessageEntity } from "../../shared/types/studio";
 import { ChannelsStore } from "../../features/channels/channelsStore.svelte";
 import { ComposerStore } from "../../features/editor/composerStore.svelte";
 import { DraftsStore } from "../../features/drafts/draftsStore.svelte";
@@ -22,6 +24,12 @@ import { DialogStore } from "./dialogStore.svelte";
 export type StudioTab = "editor" | "preview" | "library";
 export type LibrarySection = "drafts" | "templates" | "history" | "scheduled";
 
+type ReopenPost = {
+  channelId:number; text:string; entities:WbMessageEntity[]; options:PostOptions;
+  button:PostButton|null; mediaCount:number; state?:string;
+  images:Array<Pick<AttachedImage,"base64"|"mimeType"|"size"|"spoiler">>;
+};
+
 export class StudioStore {
   readonly bridgeAvailable = hasHostBridge();
   readonly canInteract = this.bridgeAvailable;
@@ -35,17 +43,23 @@ export class StudioStore {
   readonly dialog = new DialogStore();
 
   activeTab = $state<StudioTab>("editor");
+  libraryLoading = $state(false);
   librarySection = $state<LibrarySection>("drafts");
   publishing = $state(false);
   when = $state("");
   publishSheetOpen = $state(false);
   onboardingOpen = $state(false);
+  channelPickerOpen = $state(false);
+  ctaSheetOpen = $state(false);
+  openingSavedPost = $state(false);
 
   private pendingRestoredChannelId: number | null = null;
 
   readonly canPublishNow = $derived(
     !this.channels.loading &&
       !this.onboardingOpen &&
+      !this.channelPickerOpen &&
+      !this.ctaSheetOpen &&
       this.canInteract &&
       !this.publishing &&
       Boolean(this.channels.selected?.canPublish) &&
@@ -79,6 +93,7 @@ export class StudioStore {
 
   openLibrary(section: LibrarySection = "drafts"): void {
     if (this.composer.dirty && this.composer.text.trim()) {
+      this.libraryLoading = true;
       this.composer.destroy();
       this.composer.autosaving = false;
       void this.persistCurrentDraft()
@@ -86,12 +101,24 @@ export class StudioStore {
           this.composer.flushAutosave(this.channels.selectedId);
           this.composer.dirty = false;
           this.composer.draftSavedText = "Сохранено";
+          if (usesLibraryDB()) return this.refreshLibrary();
         })
-        .catch(() => this.toast.show("Не удалось сохранить черновик"));
-    }
+        .catch(() => this.toast.show("Не удалось сохранить черновик"))
+        .finally(() => { this.libraryLoading = false; });
+    } else if (usesLibraryDB()) void this.refreshLibrary();
     this.librarySection = section;
     this.activeTab = "library";
     safeCall((cp) => cp.HapticFeedback.selectionChanged());
+  }
+
+  private async refreshLibrary(): Promise<void> {
+    this.libraryLoading = true;
+    try {
+      const data = await libraryList();
+      this.drafts.setInitial(data.draft, data.post);
+      this.templates.setInitial(data.template);
+    } catch { this.toast.show("Не удалось обновить библиотеку"); }
+    finally { this.libraryLoading = false; }
   }
 
   selectChannel(id: number): void {
@@ -111,8 +138,10 @@ export class StudioStore {
   }
 
   private async persistCurrentDraft(): Promise<void> {
-    const saved = await this.drafts.save({
-      id: this.composer.activeDraftId,
+    const id = this.composer.activeDraftId || ("draft_" + crypto.randomUUID());
+    this.composer.activeDraftId = id;
+    await this.drafts.save({
+      id,
       channelId: this.channels.selectedId,
       contentJson: this.composer.contentJson,
       text: this.composer.text,
@@ -120,7 +149,7 @@ export class StudioStore {
       options: this.composer.options,
       button: this.composer.button,
     });
-    this.composer.activeDraftId = saved.id;
+
   }
 
   async loadBootstrap(): Promise<void> {
@@ -140,6 +169,7 @@ export class StudioStore {
         this.pendingRestoredChannelId = null;
       }
       this.drafts.setInitial(data.drafts, data.posts);
+      this.templates.setInitial(data.templates);
     } catch (err) {
       this.channels.authError =
         err instanceof Error ? err.message : "Ошибка загрузки";
@@ -210,6 +240,72 @@ export class StudioStore {
     }
   }
 
+  async openHistoryPost(post: PublishedPost): Promise<void> {
+    if (this.openingSavedPost || this.libraryLoading) return;
+    this.openingSavedPost = true;
+    try {
+      let saved: ReopenPost = { channelId: post.channelId, text: post.text, entities: post.entities || [],
+        options: post.options, button: post.button, images: [], mediaCount: post.mediaCount || 0 };
+      if (saved.mediaCount && post.requestKey) {
+        try { saved = await postGoJson<ReopenPost>("/api/reopen", {jobKey:post.requestKey}); }
+        catch { /* Older history has only text and formatting. Keep the existing record. */ }
+      }
+      await this.loadSavedPost(saved);
+    } finally { this.openingSavedPost = false; }
+  }
+
+  async openScheduledPost(job: {key:string;state:string}): Promise<void> {
+    if (this.openingSavedPost || this.libraryLoading || job.state === "sending") return;
+    this.openingSavedPost = true;
+    try {
+      const saved = await postGoJson<ReopenPost>("/api/reopen", {jobKey:job.key});
+      if (saved.state === "sending") {
+        this.toast.show("Публикация сейчас отправляется"); return;
+      }
+      if (saved.state === "pending" && !(await this.dialog.confirm(
+        "Исходный пост останется в расписании. Если хотите заменить его, отмените исходную публикацию отдельно.",
+        {title:"Открыть копию?",confirmLabel:"Открыть"},
+      ))) return;
+      await this.loadSavedPost(saved);
+    } catch (e) { this.toast.show(e instanceof Error ? e.message : "Не удалось открыть публикацию"); }
+    finally { this.openingSavedPost = false; }
+  }
+
+  private async loadSavedPost(saved: ReopenPost): Promise<void> {
+    if (this.composer.images.length && !(await this.discardImages())) return;
+    if (this.composer.text.trim() && this.canInteract && (this.composer.dirty || !this.composer.activeDraftId)) {
+      this.composer.destroy();
+      try { await this.persistCurrentDraft(); }
+      catch { this.toast.show("Не удалось сохранить текущий черновик"); return; }
+    }
+    const images: AttachedImage[] = (saved.images || []).map((image,i) => ({
+      ...image, id:crypto.randomUUID(), name:"Фото "+(i+1), dataUrl:"data:"+image.mimeType+";base64,"+image.base64,
+    }));
+    if (saved.mediaCount > images.length) {
+      const proceed = await this.dialog.confirm("У этой публикации больше нет сохранённых фото. Можно открыть доступный текст и добавить фото заново.",
+        {title:"Вложения недоступны",confirmLabel:"Открыть"});
+      if (!proceed) return;
+    }
+    this.channels.selectIfExists(saved.channelId);
+    this.when = "";
+    this.publishSheetOpen = false;
+    this.composer.loadContent({
+      draftId:null, doc:editorDocFromEntities(saved.text || "",saved.entities || []),
+      options: {
+        disable_notification: !!saved.options?.disable_notification,
+        protect_content: !!saved.options?.protect_content,
+        disable_web_page_preview: !!saved.options?.disable_web_page_preview,
+      }, button:saved.button || null, clearImages:true,
+    });
+    this.composer.images = images;
+    this.adaptation.clear();
+    this.activeTab = "editor";
+    await tick();
+    this.markDirty();
+    this.composer.flushAutosave(this.channels.selectedId);
+    this.toast.show("Пост открыт в редакторе");
+  }
+
   async useTemplate(tpl: PostTemplate): Promise<void> {
     if (this.composer.text.trim()) {
       const ok = await this.dialog.confirm(
@@ -235,28 +331,37 @@ export class StudioStore {
     this.toast.show(`Шаблон «${tpl.name}» применён`);
   }
 
-  createTemplate(input: {
+  async createTemplate(input: {
     name: string;
     category: string;
     description: string;
-  }): void {
-    if (!this.composer.contentJson || !this.composer.text.trim()) {
+  }): Promise<boolean> {
+    const text = this.composer.text || "";
+    if (!text.trim()) {
       this.toast.show("Сначала напишите текст в редакторе");
-      return;
+      return false;
     }
-    this.templates.create({
+    const contentJson = this.composer.contentJson || {
+      type: "doc",
+      content: text.split("\n").map(line => ({
+        type: "paragraph",
+        ...(line ? { content: [{ type: "text", text: line }] } : {}),
+      })),
+    };
+    try { await this.templates.create({
       ...input,
-      contentJson: this.composer.contentJson,
-      previewText: this.composer.text,
+      contentJson,
+      previewText: text,
       options: this.composer.options,
       button: this.composer.button,
-    });
+    }); } catch { this.toast.show("Не удалось сохранить шаблон"); return false; }
     safeCall((cp) => cp.HapticFeedback.notificationOccurred("success"));
     this.toast.show(`Шаблон «${input.name}» сохранён`);
+    return true;
   }
 
-  deleteTemplate(id: string): void {
-    this.templates.remove(id);
+  async deleteTemplate(id: string): Promise<void> {
+    try { await this.templates.remove(id); } catch { this.toast.show("Не удалось удалить шаблон"); return; }
     this.toast.show("Шаблон удалён");
   }
 
@@ -305,6 +410,8 @@ export class StudioStore {
       !ch.canPublish ||
       this.publishing ||
       this.onboardingOpen ||
+      this.channelPickerOpen ||
+      this.ctaSheetOpen ||
       this.activeTab === "library"
     )
       return;
@@ -379,7 +486,7 @@ export class StudioStore {
           throw new Error("Не удалось подтвердить расписание.");
         this.publishSheetOpen = false;
         if (input.draftId) {
-          await consumeDraft(input.draftId);
+          try { await consumeDraft(input.draftId); } catch { this.toast.show("Публикация запланирована, черновик не удалён"); }
           this.drafts.items = this.drafts.items.filter(
             (d) => d.id !== input.draftId,
           );

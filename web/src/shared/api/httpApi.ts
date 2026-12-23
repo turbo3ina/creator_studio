@@ -31,6 +31,7 @@ interface GoSessionResponse {
   botId: number;
   botUsername?: string;
   canCorrect: boolean;
+  libraryDB?: boolean;
 }
 
 interface LocalGoState {
@@ -107,6 +108,57 @@ function mapGoChatsToChannels(chats: GoChatInfo[]): StudioChannel[] {
   }));
 }
 
+export function usesLibraryDB(): boolean {
+  return Boolean(session?.libraryDB);
+}
+type LibraryKind = "draft" | "template" | "post";
+export type LibraryItems = {
+  draft: StudioDraft[];
+  post: PublishedPost[];
+  template: import("../../features/templates/templatesStore").PostTemplate[];
+};
+let libraryWrites: Promise<unknown> = Promise.resolve();
+export async function libraryChange(kind: LibraryKind, action: "save" | "delete" | "import", id: string, item?: unknown) {
+  const snapshot = JSON.parse(JSON.stringify({kind, action, id, item}));
+  const task = libraryWrites.then(() => postGoJson("/api/library", snapshot));
+  libraryWrites = task.catch(() => undefined);
+  await task;
+}
+export async function libraryList(): Promise<LibraryItems> {
+  if (!usesLibraryDB()) return {draft: [], post: [], template: []};
+  let localRaw: string | null = null;
+  let localValid = false;
+  try { localRaw = localStorage.getItem(storageKey()); const v = JSON.parse(localRaw || "{}"); localValid = !!v && typeof v === "object" && (!v.drafts || Array.isArray(v.drafts)) && (!v.posts || Array.isArray(v.posts)); } catch { /* unavailable */ }
+  const local = loadLocalState();
+  const key = window.studioAccount + "_wb_author_studio_templates_v1";
+  let templates: LibraryItems["template"] = [];
+  let templatesRaw: string | null = null;
+  let templatesValid = false;
+  try {
+    templatesRaw = localStorage.getItem(key);
+    const raw = JSON.parse(templatesRaw || "[]");
+    if (Array.isArray(raw)) { templates = raw; templatesValid = true; }
+  } catch { /* leave unreadable local data untouched */ }
+  for (const [kind, items] of [["draft", local.drafts], ["post", local.posts], ["template", templates]] as const) {
+    for (const item of items) {
+      if (!item?.id) continue;
+      await libraryChange(kind, "import", item.id, item);
+    }
+  }
+  await libraryWrites;
+  const result = await postGoJson<LibraryItems>("/api/library", {action: "list"});
+  // Cleanup only after every import and a confirmed read. Do not retain
+  // stale copies that might later be re-imported after deletion.
+  try {
+    if (localValid && localStorage.getItem(storageKey()) === localRaw) localStorage.removeItem(storageKey());
+    if (templatesValid && localStorage.getItem(key) === templatesRaw) localStorage.removeItem(key);
+  } catch { /* repeat imports are idempotent */ }
+  result.draft.sort((a,b) => b.updatedAt-a.updatedAt);
+  result.post.sort((a,b) => b.publishedAt-a.publishedAt);
+  result.template.sort((a,b) => b.createdAt-a.createdAt);
+  return result;
+}
+
 let sentOnce = false;
 export async function authenticate() {
   session = await postGoJson<GoSessionResponse>("/session", {});
@@ -115,6 +167,7 @@ export async function authenticate() {
 export function postPayload(p: PublishPostInput) {
   return {
     chatId: p.channelId,
+    channelTitle: cachedChannels.find(c => c.id === p.channelId)?.title || "",
     requestKey: p.requestKey,
     text: p.text,
     entities: p.entities,
@@ -149,7 +202,8 @@ export const httpApi: StudioApiClient = {
     };
     cachedChannels = mapGoChatsToChannels(chats);
 
-    const local = loadLocalState();
+    const local = usesLibraryDB() ? await libraryList() : null;
+    const fallback = local ? null : loadLocalState();
     return {
       ok: true,
       mode: "live",
@@ -163,8 +217,9 @@ export const httpApi: StudioApiClient = {
       user: cachedUser,
       limits: { maxTextUtf16: MAX_TEXT_UTF16 },
       channels: cachedChannels,
-      drafts: local.drafts,
-      posts: local.posts,
+      drafts: local?.draft ?? fallback!.drafts,
+      posts: local?.post ?? fallback!.posts,
+      templates: local?.template,
     };
   },
 
@@ -172,7 +227,7 @@ export const httpApi: StudioApiClient = {
     input: SaveDraftInput,
   ): Promise<{ ok: true; draft: StudioDraft }> {
     const local = loadLocalState();
-    const id = input.id || `draft_${Date.now().toString(36)}`;
+    const id = input.id || `draft_${crypto.randomUUID()}`;
     const draft: StudioDraft = {
       id,
       userId: cachedUser.id,
@@ -184,6 +239,10 @@ export const httpApi: StudioApiClient = {
       button: input.button ? { ...input.button } : null,
       updatedAt: Date.now(),
     };
+    if (usesLibraryDB()) {
+      await libraryChange("draft", "save", id, draft);
+      return {ok: true, draft};
+    }
     const idx = local.drafts.findIndex((d) => d.id === id);
     if (idx >= 0) local.drafts[idx] = draft;
     else local.drafts.unshift(draft);
@@ -193,6 +252,10 @@ export const httpApi: StudioApiClient = {
 
   async deleteDraft(draftId: string): Promise<{ ok: true; deleted: boolean }> {
     const local = loadLocalState();
+    if (usesLibraryDB()) {
+      await libraryChange("draft", "delete", draftId);
+      return {ok: true, deleted: true};
+    }
     const before = local.drafts.length;
     local.drafts = local.drafts.filter((d) => d.id !== draftId);
     saveLocalState(local);
@@ -209,6 +272,7 @@ export const httpApi: StudioApiClient = {
       await postGoJson("/send", {
         text: params.text,
         entities: params.entities,
+        requestKey: params.requestKey,
       });
       sentOnce = true;
     } else {
@@ -223,7 +287,7 @@ export const httpApi: StudioApiClient = {
     const local = loadLocalState();
     const channel = cachedChannels.find((c) => c.id === params.channelId);
     const post: PublishedPost = {
-      id: `go_p_${Date.now().toString(36)}`,
+      id: `go_p_${params.requestKey}`,
       messageId,
       method: personal
         ? "answerWebAppQuery"
@@ -250,6 +314,20 @@ export const httpApi: StudioApiClient = {
       publishedAt: Date.now(),
     };
 
+    if (usesLibraryDB()) {
+      // WB has already confirmed publication. A transient library error
+      // must not turn a successful publication into a retry of the send.
+      try {
+        await libraryChange("post", "import", post.id, post);
+      } catch {
+        local.posts.unshift(post);
+        saveLocalState(local);
+      }
+      if (params.draftId) {
+        try { await httpApi.deleteDraft(params.draftId); } catch { /* keep draft on failed cleanup */ }
+      }
+      return {ok: true, post};
+    }
     local.posts.unshift(post);
     if (local.posts.length > 50) local.posts.length = 50;
     if (params.draftId) {

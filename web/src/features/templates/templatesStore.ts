@@ -223,64 +223,6 @@ export const BUILTIN_TEMPLATES: PostTemplate[] = [
       ],
     },
   },
-  {
-    id: "tpl_tip",
-    name: "Полезный совет / Разбор",
-    category: "Экспертный",
-    description: "Тезис, выделенная цитата с выводом и призыв к сохранению",
-    builtin: true,
-    previewText: "Как сэкономить время на рутине\nЦитата с главным правилом...",
-    options: { ...DEFAULT_OPTIONS },
-    button: null,
-    createdAt: 4,
-    contentJson: {
-      type: "doc",
-      content: [
-        {
-          type: "paragraph",
-          content: [
-            {
-              type: "text",
-              text: "💡 Разбор: одна привычка, которая экономит час в день",
-              marks: [{ type: "bold" }],
-            },
-          ],
-        },
-        {
-          type: "paragraph",
-          content: [
-            {
-              type: "text",
-              text: "Опишите проблему читателя в 2 коротких предложениях — без лишней воды.",
-            },
-          ],
-        },
-        {
-          type: "blockquote",
-          content: [
-            {
-              type: "paragraph",
-              content: [
-                {
-                  type: "text",
-                  text: "Главный вывод, который читатель запомнит, даже если пробежит пост глазами.",
-                },
-              ],
-            },
-          ],
-        },
-        {
-          type: "paragraph",
-          content: [
-            {
-              type: "text",
-              text: "Если было полезно — ставьте 🔥, разберём следующий кейс!",
-            },
-          ],
-        },
-      ],
-    },
-  },
 ];
 
 export function loadTemplates(): PostTemplate[] {
@@ -297,7 +239,7 @@ export function loadTemplates(): PostTemplate[] {
   return [...custom, ...BUILTIN_TEMPLATES];
 }
 
-export function saveCustomTemplate(input: {
+export function createCustomTemplate(input: {
   name: string;
   category: string;
   description?: string;
@@ -306,8 +248,8 @@ export function saveCustomTemplate(input: {
   options: PostOptions;
   button: PostButton | null;
 }): PostTemplate {
-  const tpl: PostTemplate = {
-    id: `tpl_u_${Date.now().toString(36)}`,
+  return {
+    id: `tpl_u_${crypto.randomUUID()}`,
     name: input.name.trim().slice(0, 64),
     category: (input.category || "Мой шаблон").trim().slice(0, 28),
     description: (input.description || "").trim().slice(0, 120),
@@ -319,6 +261,10 @@ export function saveCustomTemplate(input: {
     createdAt: Date.now(),
   };
 
+}
+
+export function saveCustomTemplate(input: Parameters<typeof createCustomTemplate>[0]): PostTemplate {
+  const tpl = createCustomTemplate(input);
   let existing: PostTemplate[] = [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY);

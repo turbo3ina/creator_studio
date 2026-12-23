@@ -22,8 +22,9 @@ const (
 
 // webRequest is the body of every mini app API request.
 type webRequest struct {
-	JobKey   string
-	Entities []entity
+	JobKey     string
+	RequestKey string
+	Entities   []entity
 	AssistantOptions
 	Launch      string `json:"launch"`
 	Text        string `json:"text"`
@@ -117,6 +118,7 @@ func (a *api) session(w http.ResponseWriter, r *http.Request) {
 		"botUsername": a.bot.username,
 		"canSend":     canSendOnce(data),
 		"canCorrect":  a.ai != nil,
+		"libraryDB":   a.store.db != nil,
 	})
 }
 
@@ -172,6 +174,7 @@ func (a *api) send(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"reason": wbReason(err)})
 		return
 	}
+	a.recordHistory(r.Context(), data.User.ID, data.User.FirstName, publication{ChatID: 0, Text: req.Text, Entities: req.Entities, RequestKey: req.RequestKey}, 0, "Личный чат с ботом")
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 

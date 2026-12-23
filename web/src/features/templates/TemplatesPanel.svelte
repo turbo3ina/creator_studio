@@ -1,27 +1,23 @@
 <script lang="ts">
   import type { PostTemplate } from "./templatesStore";
-  import CreateTemplateForm from "./ui/CreateTemplateForm.svelte";
+  import SaveTemplateSheet from "./SaveTemplateSheet.svelte";
 
   let {
     templates = [],
     canSaveCurrent = false,
+    onCreateTemplate,
     onUseTemplate,
     onDeleteTemplate,
-    onCreateTemplate,
   }: {
     templates: PostTemplate[];
     canSaveCurrent: boolean;
+    onCreateTemplate: (input: { name: string; category: string; description: string }) => Promise<boolean>;
     onUseTemplate: (tpl: PostTemplate) => void;
     onDeleteTemplate: (id: string) => void;
-    onCreateTemplate: (input: {
-      name: string;
-      category: string;
-      description: string;
-    }) => void;
   } = $props();
 
   let selectedCat = $state("Все");
-  let showCreateForm = $state(false);
+  let templateOpen = $state(false);
 
   const categories = $derived.by(() => {
     const set = new Set<string>(["Все"]);
@@ -49,29 +45,8 @@
         </button>
       {/each}
     </div>
-
-    <button
-      type="button"
-      class="create-tpl-btn"
-      disabled={!canSaveCurrent}
-      title={canSaveCurrent
-        ? "Сохранить текст из редактора как шаблон"
-        : "Сначала напишите текст в редакторе"}
-      onclick={() => (showCreateForm = !showCreateForm)}
-    >
-      + Из текущего поста
-    </button>
+    <button type="button" class="create-tpl-btn" disabled={!canSaveCurrent} onclick={() => templateOpen = true}>+ Из текущего поста</button>
   </div>
-
-  {#if showCreateForm}
-    <CreateTemplateForm
-      onCreate={(input) => {
-        onCreateTemplate(input);
-        showCreateForm = false;
-      }}
-      onCancel={() => (showCreateForm = false)}
-    />
-  {/if}
 
   <div class="tpl-grid">
     {#each filtered as tpl (tpl.id)}
@@ -112,6 +87,8 @@
   </div>
 </div>
 
+<SaveTemplateSheet bind:open={templateOpen} onCreate={onCreateTemplate} />
+
 <style>
   .tpl-wrap {
     display: flex;
@@ -150,21 +127,8 @@
     color: var(--wb-accent);
   }
 
-  .create-tpl-btn {
-    border: 1px solid var(--wb-sep);
-    background: var(--wb-surface);
-    color: var(--wb-text);
-    border-radius: 9px;
-    padding: 6px 10px;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .create-tpl-btn:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
+  .create-tpl-btn { border:1px solid var(--wb-sep); background:var(--wb-surface); color:var(--wb-text); border-radius:9px; padding:6px 10px; font-size:12px; font-weight:600; cursor:pointer; }
+  .create-tpl-btn:disabled { opacity:.45; cursor:not-allowed; }
 
   .tpl-grid {
     display: grid;

@@ -11,7 +11,7 @@
       name: string;
       category: string;
       description: string;
-    }) => void;
+    }) => Promise<boolean>;
     onClose?: () => void;
   } = $props();
 
@@ -19,18 +19,24 @@
   let category = $state("Мой шаблон");
   let description = $state("");
 
-  function handleSubmit(ev: SubmitEvent) {
+  let saving = $state(false);
+
+  async function handleSubmit(ev: SubmitEvent) {
     ev.preventDefault();
-    if (!name.trim()) return;
-    onCreate({
+    if (!name.trim() || saving) return;
+    saving = true;
+    try {
+      const saved = await onCreate({
       name: name.trim(),
       category: category.trim() || "Мой шаблон",
       description: description.trim(),
-    });
-    name = "";
-    description = "";
-    open = false;
-    onClose?.();
+      });
+      if (!saved) return;
+      name = "";
+      description = "";
+      open = false;
+      onClose?.();
+    } finally { saving = false; }
   }
 </script>
 
@@ -71,11 +77,11 @@
     </label>
 
     <div class="actions">
-      <button type="button" class="btn-sec" onclick={() => (open = false)}
+      <button type="button" class="btn-sec" disabled={saving} onclick={() => { open = false; onClose?.(); }}
         >Отмена</button
       >
-      <button type="submit" class="btn-pri" disabled={!name.trim()}
-        >Сохранить шаблон</button
+      <button type="submit" class="btn-pri" disabled={!name.trim() || saving}
+        >{saving ? "Сохраняем…" : "Сохранить шаблон"}</button
       >
     </div>
   </form>

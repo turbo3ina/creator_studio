@@ -29,9 +29,7 @@
     ["corrector", "Исправить ошибки"],
     ["shortener", "Сократить"],
     ["style", "Изменить стиль"],
-    ["structure", "Структурировать"],
     ["hook", "Хук + призыв"],
-    ["format", "Оформить под WB Chat"],
     ["custom", "Своя задача"],
   ];
   let selected = $state(0);
@@ -66,10 +64,8 @@
     const instruction =
       key === "hook"
         ? "Начни с яркого вопроса и закончи призывом к действию."
-        : key === "format"
-          ? "Оформи пост для WB Chat. Выдели главное жирным и цитатой в Markdown."
-          : customPrompt.trim();
-    const agent = ["format", "hook"].includes(key) ? "custom" : key;
+        : customPrompt.trim();
+    const agent = key === "hook" ? "custom" : key;
     try {
       const data = await postGoJson<{ text: string }>("/api/ai/correct", {
         text: source,
@@ -114,7 +110,7 @@
         onclick={() => {
           clear();
           group = i;
-          selected = [0, 4, 11][i];
+          selected = [0, 4, presets.length - 1][i];
         }}>{title}</button
       >
     {/each}
@@ -122,7 +118,7 @@
   {#if group !== 2}
     <div class="presets-grid">
       {#each presets as p, i}
-        {#if group === 0 ? i < 4 : i >= 4 && i < 11}
+        {#if group === 0 ? i < 4 : i >= 4 && i < presets.length - 1}
           <button
             class={["preset-btn", selected === i && "active"]}
             onclick={() => {
@@ -169,7 +165,6 @@
   {#if !source.trim() && selected >= 2}<small
       >Сначала добавьте текст в редактор.</small
     >{/if}
-  <small>Текст и настройки передаются в ИИ-сервис.</small>
   <button
     class="prompt-send"
     disabled={busy ||

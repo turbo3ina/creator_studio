@@ -107,7 +107,8 @@ func (p *publication) validateContent() string {
 
 func (a *api) post(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Launch string
+		Launch       string
+		ChannelTitle string
 		publication
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 68<<20)
@@ -150,6 +151,12 @@ func (a *api) post(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeJSON(w, 502, params{"reason": err.Error()})
 		return
+	}
+	a.recordHistory(ctx, uid, user.User.FirstName, in.publication, id, in.ChannelTitle)
+	if a.queue != nil && len(in.Images) > 0 {
+		archiveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		a.queue.archiveHistory(archiveCtx, uid, ch, in.publication, id)
 	}
 	writeJSON(w, 200, params{"messageId": id})
 }

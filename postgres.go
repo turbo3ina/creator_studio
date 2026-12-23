@@ -77,7 +77,12 @@ func (s *ChatStore) connectChannels(ctx context.Context, dsn string, botID int64
 			s.ActivateChat(id, "", item.typ)
 		}
 	}
-	s.db = &channelDB{pool, botID, saved}
+	db := &channelDB{pool, botID, saved}
+	if err := db.initLibrary(ctx); err != nil {
+		pool.Close()
+		return errors.New("не удалось подготовить таблицу studio_library")
+	}
+	s.db = db
 	return nil
 }
 

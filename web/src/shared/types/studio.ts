@@ -112,4 +112,5 @@ export interface BootstrapResponse {
   channels: StudioChannel[];
   drafts: StudioDraft[];
   posts: PublishedPost[];
+  templates?: import("../../features/templates/templatesStore").PostTemplate[];
 }

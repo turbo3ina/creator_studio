@@ -1,5 +1,8 @@
+import { libraryChange, usesLibraryDB } from "../../shared/api/httpApi";
 import type { PostButton, PostOptions } from "../../shared/types/studio";
 import {
+  BUILTIN_TEMPLATES,
+  createCustomTemplate,
   deleteCustomTemplate,
   loadTemplates,
   saveCustomTemplate,
@@ -9,7 +12,11 @@ import {
 export class TemplatesState {
   items = $state<PostTemplate[]>(loadTemplates());
 
-  create(input: {
+  setInitial(custom?: PostTemplate[]): void {
+    if (custom) this.items = [...custom, ...BUILTIN_TEMPLATES];
+  }
+
+  async create(input: {
     name: string;
     category: string;
     description: string;
@@ -17,13 +24,15 @@ export class TemplatesState {
     previewText: string;
     options: PostOptions;
     button: PostButton | null;
-  }): void {
-    saveCustomTemplate(input);
-    this.items = loadTemplates();
+  }): Promise<void> {
+    const tpl = usesLibraryDB() ? createCustomTemplate(input) : saveCustomTemplate(input);
+    if (usesLibraryDB()) await libraryChange("template", "save", tpl.id, tpl);
+    this.items = [tpl, ...this.items.filter(t => t.id !== tpl.id)];
   }
 
-  remove(id: string): void {
-    deleteCustomTemplate(id);
-    this.items = loadTemplates();
+  async remove(id: string): Promise<void> {
+    if (usesLibraryDB()) await libraryChange("template", "delete", id);
+    else deleteCustomTemplate(id);
+    this.items = this.items.filter(t => t.id !== id);
   }
 }

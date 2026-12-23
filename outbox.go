@@ -129,6 +129,8 @@ func (q *outbox) save(ctx context.Context, j job, p *publication) error {
 	return os.Rename(f.Name(), filepath.Join(q.dir, j.Key+".json"))
 }
 
+var errPostPayloadMissing = errors.New("Нет сохранённого содержимого поста")
+
 func (q *outbox) load(ctx context.Context, key string) (*publication, error) {
 	var p publication
 	if q.db != nil {
@@ -136,6 +138,9 @@ func (q *outbox) load(ctx context.Context, key string) (*publication, error) {
 		err := q.db.pool.QueryRow(ctx, "SELECT payload FROM studio_outbox WHERE bot_id=$1 AND id=$2", q.db.botID, key).Scan(&raw)
 		if err != nil {
 			return nil, err
+		}
+		if len(raw) == 0 {
+			return nil, errPostPayloadMissing
 		}
 		return &p, json.Unmarshal(raw, &p)
 	}
@@ -147,7 +152,7 @@ func (q *outbox) load(ctx context.Context, key string) (*publication, error) {
 	var row struct{ Post *publication }
 	err = json.NewDecoder(f).Decode(&row)
 	if row.Post == nil {
-		return nil, errors.New("Нет данных поста")
+		return nil, errPostPayloadMissing
 	}
 	return row.Post, err
 }
@@ -184,7 +189,7 @@ func (a *api) scheduled(w http.ResponseWriter, r *http.Request) {
 	if q != nil {
 		q.Lock()
 		for _, j := range q.jobs {
-			if j.User == user.User.ID {
+			if j.User == user.User.ID && j.State != "history" {
 				list = append(list, j)
 			}
 		}
@@ -282,10 +287,62 @@ func (a *api) sendDue(ctx context.Context, now time.Time) {
 		}
 		j.Finished = time.Now().UnixMilli()
 		q.Lock()
-		if q.save(ctx, j, nil) != nil {
+		if q.save(ctx, j, p) != nil {
 			slog.Error("Не удалось сохранить статус отложенного поста")
 		}
 		q.jobs[j.Key] = j
 		q.Unlock()
 	}
+}
+
+// Preserve the payload for reopening media posts within the same 30-day
+// window as scheduled results. History archive entries never become scheduled jobs.
+func (q *outbox) archiveHistory(ctx context.Context, uid int64, ch bool, p publication, messageID int64) {
+	q.Lock()
+	defer q.Unlock()
+	if _, exists := q.jobs[p.RequestKey]; exists {
+		return
+	}
+	j := job{Key: p.RequestKey, User: uid, Chat: p.ChatID, Channel: ch, Text: p.Text, Photos: len(p.Images), State: "history", Message: messageID, Finished: time.Now().UnixMilli()}
+	if err := q.save(ctx, j, &p); err != nil {
+		slog.Warn("Не удалось сохранить вложения повторной публикации")
+		return
+	}
+	q.jobs[j.Key] = j
+}
+
+// Fetch one saved post after verifying its owner. No images are returned in
+// list responses, and reading a post cannot cancel or send it.
+func (a *api) reopenPost(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	req, user, ok := a.authorizedRequest(w, r)
+	if !ok {
+		return
+	}
+	q := a.queue
+	if q == nil || !requestKeyPattern.MatchString(req.JobKey) {
+		writeJSON(w, 404, params{"reason": "Сохранённый пост недоступен"})
+		return
+	}
+	q.Lock()
+	j, found := q.jobs[req.JobKey]
+	if !found || j.User != user.User.ID || (j.Finished > 0 && j.Finished < time.Now().Add(-30*24*time.Hour).UnixMilli()) {
+		q.Unlock()
+		writeJSON(w, 404, params{"reason": "Сохранённый пост недоступен"})
+		return
+	}
+	p, err := q.load(r.Context(), j.Key)
+	q.Unlock()
+	if err != nil && !errors.Is(err, errPostPayloadMissing) {
+		writeJSON(w, 503, params{"reason": "Не удалось загрузить содержимое поста"})
+		return
+	}
+	if p == nil {
+		p = &publication{ChatID: j.Chat, Text: j.Text}
+	}
+	images := []params{}
+	for _, im := range p.Images {
+		images = append(images, params{"base64": im.Base64, "mimeType": http.DetectContentType(im.Base64), "size": len(im.Base64), "spoiler": im.Spoiler})
+	}
+	writeJSON(w, 200, params{"channelId": j.Chat, "text": p.Text, "entities": p.Entities, "button": p.Button, "options": p.Options, "images": images, "mediaCount": j.Photos, "state": j.State, "due": j.Due})
 }

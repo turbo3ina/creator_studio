@@ -15,6 +15,7 @@
     hasBridge = false,
     draftsCount = 0,
     libraryOpen = false,
+    modalOpen = $bindable(false),
     onSelect,
     onRefresh,
     onToggleLibrary,
@@ -29,6 +30,7 @@
     hasBridge: boolean;
     draftsCount: number;
     libraryOpen: boolean;
+    modalOpen: boolean;
     onSelect: (id: number) => void;
     onRefresh: () => void;
     onToggleLibrary: () => void;
@@ -36,7 +38,6 @@
     onConnect: () => void;
   } = $props();
 
-  let modalOpen = $state(false);
   const selected = $derived(
     channels.find((c) => c.id === selectedChannelId) || null,
   );

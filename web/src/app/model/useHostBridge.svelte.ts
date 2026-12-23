@@ -38,6 +38,8 @@ export function createHostBridge(studio: StudioStore) {
         studio.activeTab === "library" ||
         studio.publishSheetOpen ||
         studio.onboardingOpen ||
+        studio.channelPickerOpen ||
+        studio.ctaSheetOpen ||
         !!studio.drafts.lastPublished ||
         studio.adaptation.aiModalOpen ||
         studio.adaptation.diffModalOpen ||

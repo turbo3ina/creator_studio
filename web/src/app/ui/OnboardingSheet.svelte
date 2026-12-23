@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import BottomSheet from "../../shared/ui/BottomSheet.svelte";
   import { postGoJson } from "../../shared/api/httpApi";
   import { getChatPage } from "../../shared/wb-chat/chatPage";
@@ -23,6 +24,22 @@
   let attempted = $state(false);
   let error = $state("");
   let manual = $state(false);
+  let alive = true;
+  let checking = false;
+  onDestroy(() => { alive = false; });
+
+  async function refreshUntilConnected(previous: Set<number>) {
+    if (checking) return;
+    checking = true;
+    try {
+      for (const delay of [0, 1000, 2500]) {
+        if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+        if (!alive || step !== 0) break;
+        await onRefresh();
+        if (connected.some(c => !previous.has(c.id))) break;
+      }
+    } finally { checking = false; }
+  }
   const connected = $derived(channels.filter(c => c.type !== "personal" && c.canPublish));
   const userName = $derived(bot?.username && /^[a-zA-Z0-9_]+$/.test(bot.username) ? bot.username : "");
   const botUrl = $derived(userName ? "https://chat.wb.ru/" + userName : "");
@@ -31,7 +48,7 @@
     ...(canCorrect ? [{ title: "Помощник автора", text: "Придумайте идеи, напишите пост с нуля или улучшите свой текст. Результат можно проверить перед применением.", icon: Sparkles, preview: ["Написать пост", "Улучшить текст · Сократить"] }] : []),
     { title: "Проверьте, как выглядит пост", text: "Откройте вкладку «Превью», чтобы увидеть текст, фото и кнопку так, как их увидит читатель.", icon: Eye, preview: ["Редактор", "Превью"] },
     { title: "Публикуйте в удобное время", text: "Выберите канал и нажмите «Опубликовать». В подтверждении можно отправить пост сразу или выбрать дату и время.", icon: Calendar, preview: ["Отложить публикацию", "Дата и время"] },
-    { title: "Сохраняйте полезное", text: "В Библиотеке находятся черновики, шаблоны, история и отложенные публикации. Вернитесь к работе в любой момент.", icon: Library, preview: ["Черновики · Шаблоны", "История · Запланированные"] }
+    { title: "Сохраняйте полезное", text: "В библиотеке находятся черновики, шаблоны, история и отложенные публикации. Текущий пост можно сохранить как шаблон во вкладке «Шаблоны».", icon: Library, preview: ["Черновики · Шаблоны", "История · Запланированные"] }
   ]);
   const current = $derived(step > 0 ? pages[step - 1] : null);
   const total = $derived(connectOnly ? 1 : pages.length + 1);
@@ -46,6 +63,7 @@
       manual = true;
       return;
     }
+    const previous = new Set(connected.map(c => c.id));
     connecting = true;
     try {
       const { id } = await postGoJson<{ id: string }>("/api/connect-chat", { connectType: kind });
@@ -68,7 +86,7 @@
         return;
       }
       // The picker can return before the bot receives its membership event.
-      await onRefresh();
+      await refreshUntilConnected(previous);
     } catch {
       manual = true;
       error = "Если выбор чата не открылся, подключите бота через WB Chat.";
@@ -87,7 +105,9 @@
   }
 
   function refreshOnReturn() {
-    if (attempted && !connecting && !loading && document.visibilityState === "visible") void onRefresh();
+    if (attempted && !connecting && !loading && step === 0 && document.visibilityState === "visible") {
+      void refreshUntilConnected(new Set(connected.map(c => c.id)));
+    }
   }
   function next() {
     if (last) onFinish();
@@ -98,7 +118,7 @@
 <svelte:window onfocus={refreshOnReturn} />
 <svelte:document onvisibilitychange={refreshOnReturn} />
 
-<BottomSheet open={true} title={connectOnly ? "Подключение" : "Знакомство со Студией"} subtitle={connectOnly ? "Каналы и группы WB Chat" : `Шаг ${step + 1} из ${total}`} {onClose}>
+<BottomSheet open={true} title={connectOnly ? "Подключение" : "Знакомство со студией автора"} subtitle={connectOnly ? "Каналы и группы WB Chat" : `Шаг ${step + 1} из ${total}`} {onClose}>
   {#if !connectOnly}
     <div class="progress" aria-label={`Шаг ${step + 1} из ${total}`}>
       {#each Array(total) as _, i}<span class={{ filled: i <= step }}></span>{/each}
@@ -127,7 +147,7 @@
         <ol>
           <li>Откройте сведения нужного канала или группы.</li>
           <li>Добавьте бота{userName ? " @" + userName : " Студии"} администратором с правом публикации.</li>
-          <li>Вернитесь в Студию и обновите список.</li>
+          <li>Вернитесь в Студию: список обновится автоматически.</li>
         </ol>
         {#if botUrl}
           <button class="secondary" type="button" onclick={openBot}>Открыть бота</button>
@@ -135,9 +155,8 @@
         {/if}
       </div>
     {/if}
-    {#if attempted || connected.length || authError}
-      <button type="button" class="secondary" disabled={loading || connecting} onclick={() => void onRefresh()}>{loading ? "Проверяем…" : "Обновить список каналов"}</button>
-      {#if attempted && !loading && !connected.length && !authError}<p class="small">Если канал только что добавлен, подождите несколько секунд и обновите список.</p>{/if}
+    {#if attempted && !loading && !connecting && !connected.length && !authError}
+      <p class="small">Список обновится автоматически после подключения бота.</p>
     {/if}
     {#if error || authError}<p class="small" role="status">{authError || error}</p>{/if}
   {:else if current}

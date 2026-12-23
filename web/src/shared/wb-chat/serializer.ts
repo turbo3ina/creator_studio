@@ -368,3 +368,51 @@ export function serializeEntitiesToMarkdown(
   }
   return out;
 }
+
+/** Rebuild the editor JSON from stored WB text and UTF-16 entity ranges. */
+export function editorDocFromEntities(text: string, entities: WbMessageEntity[] = []): Record<string, unknown> {
+  const valid = (entities || []).filter(e => Number.isInteger(e.offset) && Number.isInteger(e.length) && e.offset >= 0 && e.length > 0 && e.offset + e.length <= text.length);
+  type Node = { type: string; text?: string; marks?: {type:string; attrs?:Record<string,unknown>}[]; content?: Node[]; attrs?: Record<string,unknown> };
+  const block = valid.filter(e => ["blockquote", "expandable_blockquote", "pre"].includes(e.type) &&
+    (e.offset === 0 || text[e.offset-1] === "\n") &&
+    (e.offset+e.length === text.length || text[e.offset+e.length] === "\n"));
+  const inline = valid.filter(e => !["blockquote", "expandable_blockquote", "pre"].includes(e.type));
+  function paragraph(start:number,end:number): Node {
+    const active = inline.filter(e => e.offset < end && e.offset+e.length > start);
+    const points = [...new Set([start,end,...active.flatMap(e => [Math.max(start,e.offset),Math.min(end,e.offset+e.length)])])].sort((a,b)=>a-b);
+    const content:Node[] = [];
+    for(let i=0;i<points.length-1;i++){
+      const left=points[i],right=points[i+1];
+      const marks: NonNullable<Node["marks"]> = [];
+      for(const e of active) {
+        if(e.offset>left || e.offset+e.length<right) continue;
+        if(e.type==="text_link") { if(e.url && isSafeHttpUrl(e.url)) marks.push({type:"link",attrs:{href:e.url}}); }
+        else if(["bold","italic","underline","strikethrough","spoiler","code"].includes(e.type)) marks.push({type:e.type==="strikethrough"?"strike":e.type});
+      }
+      content.push({type:"text",text:text.slice(left,right),...(marks.length?{marks}: {})});
+    }
+    return {type:"paragraph",...(content.length?{content}:{})};
+  }
+  function blocks(start:number,end:number,remaining:WbMessageEntity[]):Node[] {
+    const out:Node[]=[];
+    let pos=start;
+    while(pos<=end){
+      const chosen=remaining.filter(e=>e.offset===pos&&e.offset+e.length<=end).sort((a,b)=>b.length-a.length)[0];
+      if(chosen){
+        const stop=pos+chosen.length;
+        if(chosen.type==="pre") out.push({type:"codeBlock",...(chosen.language?{attrs:{language:chosen.language}}:{}),content:[{type:"text",text:text.slice(pos,stop)}]});
+        else out.push({type:"blockquote",content:blocks(pos,stop,remaining.filter(e=>e!==chosen))});
+        pos=stop;
+        if(pos===end) break;
+      } else {
+        const nl=text.indexOf("\n",pos), stop=nl<0||nl>end?end:nl;
+        out.push(paragraph(pos,stop));
+        if(stop===end)break;
+        pos=stop;
+      }
+      pos++;
+    }
+    return out;
+  }
+  return {type:"doc",content:blocks(0,text.length,block)};
+}

@@ -6,7 +6,7 @@ import { computeTextDiff } from "../src/features/diff/textDiff.ts";
 import { moveAttachedImage } from "../src/shared/lib/imageReorder.ts";
 import { analyzeAndAdaptPaste } from "../src/features/editor/pasteAdapter.ts";
 import { serializeEntitiesToMarkdown } from "../src/shared/wb-chat/serializer.ts";
-import { serializeDocToWb, renderEntitiesToHtml } from "../src/shared/wb-chat/serializer.ts";
+import { serializeDocToWb, renderEntitiesToHtml, editorDocFromEntities } from "../src/shared/wb-chat/serializer.ts";
 import { Schema } from "@tiptap/pm/model";
 import {
   clearAutosaveSnapshot,
@@ -296,4 +296,22 @@ test("URL editor retains caret, supports clearing and typed explicit scheme", ()
   assert.deepEqual(field("https://https://"), ["https://", 8]);
   assert.deepEqual(field("https://", 8, "deleteContentBackward"), ["", 0]);
   assert.deepEqual(field(""), ["", 0]);
+});
+
+test("reopening a publication reconstructs UTF-16 formatting and multiline blocks", () => {
+  const schema = new Schema({
+    nodes:{doc:{content:"block+"}, paragraph:{group:"block",content:"text*"}, blockquote:{group:"block",content:"block+"}, codeBlock:{group:"block",content:"text*",marks:"",attrs:{language:{default:null}}},text:{}},
+    marks:{bold:{},italic:{},spoiler:{},link:{attrs:{href:{}}}}
+  });
+  const doc = schema.node("doc",null,[
+    schema.node("paragraph",null,[schema.text("🙂  "),schema.text("Пост",[schema.mark("bold"),schema.mark("italic")])]),
+    schema.node("blockquote",null,[schema.node("paragraph",null,[schema.text("Тайна",[schema.mark("spoiler")])]),schema.node("paragraph",null,[schema.text("Ссылка",[schema.mark("link",{href:"https://example.org"})])])]),
+    schema.node("codeBlock",{language:"js"},[schema.text("let x = 1;\n  x++;")]),
+    schema.node("paragraph"),
+  ]);
+  const serialized=serializeDocToWb(doc);
+  const reopened=schema.nodeFromJSON(editorDocFromEntities(serialized.text,serialized.entities));
+  assert.deepEqual(serializeDocToWb(reopened),serialized);
+  const escaped=editorDocFromEntities("unsafe",[{type:"text_link",offset:0,length:6,url:"javascript:alert(1)"}]);
+  assert.ok(!JSON.stringify(escaped).includes("javascript"));
 });

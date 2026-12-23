@@ -64,6 +64,9 @@
     channels = [],
     templates = [],
     canSaveCurrentTemplate = false,
+    openingSavedPost = false,
+    onOpenHistoryPost,
+    onOpenScheduled,
     onClose,
     onNewPost,
     onOpenDraft,
@@ -78,6 +81,9 @@
     channels: StudioChannel[];
     templates: PostTemplate[];
     canSaveCurrentTemplate: boolean;
+    openingSavedPost: boolean;
+    onOpenHistoryPost: (post: PublishedPost) => void;
+    onOpenScheduled: (job: Job) => void;
     onClose: () => void;
     onNewPost: () => void;
     onOpenDraft: (draft: StudioDraft) => void;
@@ -88,8 +94,10 @@
       name: string;
       category: string;
       description: string;
-    }) => void;
+    }) => Promise<boolean>;
   } = $props();
+
+  const sortedDrafts = $derived([...drafts].sort((a,b) => b.updatedAt - a.updatedAt));
 
   function channelName(id: number | null): string {
     if (id === null) return "Без канала";
@@ -170,6 +178,7 @@
             {j.text}
             {j.photos ? " · Фото " + j.photos : ""}
           </div>
+          <button type="button" class="btn-open" disabled={openingSavedPost || j.state === "sending"} onclick={() => onOpenScheduled(j)}>Открыть</button>
           {#if j.state === "pending"}<button
               class="btn-del"
               onclick={() => cancel(j)}>Отменить публикацию</button
@@ -187,10 +196,10 @@
       {#if drafts.length === 0}
         <div class="empty">Сохранённых черновиков пока нет.</div>
       {:else}
-        {#each drafts as d (d.id)}
+        {#each sortedDrafts as d, i (d.id)}
           <article class="card">
             <div class="card-top">
-              <span class="ch-tag">{channelName(d.channelId)}</span>
+              <span class="ch-tag">{#if i === 0}<strong>Последний черновик</strong> · {/if}{channelName(d.channelId)}</span>
               <span>{fmtDate(d.updatedAt)}</span>
             </div>
             <div class="card-text">
@@ -220,9 +229,9 @@
     <TemplatesPanel
       {templates}
       canSaveCurrent={canSaveCurrentTemplate}
+      {onCreateTemplate}
       {onUseTemplate}
       {onDeleteTemplate}
-      {onCreateTemplate}
     />
   {:else}
     <div class="list">
@@ -234,6 +243,7 @@
             )}
           </div>
           <div class="card-text">{j.text || "Фото"} · По расписанию</div>
+          <button type="button" class="btn-open" disabled={openingSavedPost} onclick={() => onOpenScheduled(j)}>Открыть</button>
         </article>
       {/each}
       {#if posts.length === 0 && !jobs.some((j) => j.state === "sent")}
@@ -254,6 +264,7 @@
             <div class="card-text">
               {p.text || `(медиа-пост: ${p.mediaCount || 1} фото)`}
             </div>
+            <button type="button" class="btn-open" disabled={openingSavedPost} onclick={() => onOpenHistoryPost(p)}>Открыть</button>
           </article>
         {/each}
       {/if}
@@ -381,6 +392,7 @@
 
   .card-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 7px;
     margin-top: 2px;
   }
@@ -399,6 +411,8 @@
     background: color-mix(in srgb, var(--wb-accent) 15%, transparent);
     color: var(--wb-accent);
   }
+
+  .btn-open:disabled { opacity: .45; cursor: not-allowed; }
 
   .btn-del {
     border: 1px solid var(--wb-sep);

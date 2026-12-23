@@ -6,7 +6,6 @@
   import ReaderPreview from "../features/preview/ReaderPreview.svelte";
   import DiffCompareModal from "../features/diff/DiffCompareModal.svelte";
   import AiAssistantModal from "../features/ai-assistant/AiAssistantModal.svelte";
-  import SaveTemplateSheet from "../features/templates/SaveTemplateSheet.svelte";
   import AppDialog from "../shared/ui/AppDialog.svelte";
   import StudioTabs from "./ui/StudioTabs.svelte";
   import LibraryPanel from "./ui/LibraryPanel.svelte";
@@ -21,7 +20,6 @@
   const studio = new StudioStore();
   const hostBridge = createHostBridge(studio);
 
-  let saveTemplateOpen = $state(false);
   let connectOnly = $state(false);
   const onboardingKey = "studio_onboarding_v1_" + window.studioAccount;
 
@@ -43,10 +41,6 @@
       try { localStorage.setItem(onboardingKey, "done"); } catch { /* storage unavailable */ }
     }
   }
-
-  const canSaveTemplate = $derived(
-    Boolean(studio.composer.text.trim() && studio.composer.contentJson),
-  );
 
   hostBridge.setupEffects();
 
@@ -75,6 +69,7 @@
     hasBridge={studio.canInteract}
     draftsCount={studio.drafts.items.length}
     libraryOpen={studio.activeTab === "library"}
+    bind:modalOpen={studio.channelPickerOpen}
     onSelect={(id) => studio.selectChannel(id)}
     onHelp={() => openOnboarding()}
     onConnect={() => openOnboarding(true)}
@@ -98,7 +93,10 @@
       posts={studio.drafts.posts}
       channels={studio.channels.items}
       templates={studio.templates.items}
-      canSaveCurrentTemplate={canSaveTemplate}
+      canSaveCurrentTemplate={Boolean(studio.composer.text.trim() && studio.composer.contentJson)}
+      openingSavedPost={studio.openingSavedPost || studio.libraryLoading}
+      onOpenHistoryPost={(post) => void studio.openHistoryPost(post)}
+      onOpenScheduled={(job) => void studio.openScheduledPost(job)}
       onClose={() => studio.setTab("editor")}
       onNewPost={() => void studio.startNewPost()}
       onOpenDraft={(draft) => studio.openDraft(draft)}
@@ -123,6 +121,7 @@
           bind:contentJson={studio.composer.contentJson}
           bind:images={studio.composer.images}
           bind:button={studio.composer.button}
+          bind:ctaSheetOpen={studio.ctaSheetOpen}
           draftSavedText={studio.composer.draftSavedText}
           autosaving={studio.composer.autosaving}
           externalDocVersion={studio.composer.externalDocVersion}
@@ -160,17 +159,8 @@
       </div>
     </div>
 
-    <div class="bottom-cta-stack">
-      <button
-        type="button"
-        class="secondary-action-btn"
-        disabled={!canSaveTemplate}
-        onclick={() => (saveTemplateOpen = true)}
-      >
-        Сохранить как шаблон
-      </button>
-
-      {#if !window.ChatPage?.MainButton?.onClick || !window.ChatPage?.MainButton?.setParams}
+    {#if (!window.ChatPage?.MainButton?.onClick || !window.ChatPage?.MainButton?.setParams) && !studio.channelPickerOpen && !studio.ctaSheetOpen}
+      <div class="bottom-cta-stack">
         <button
           type="button"
           class="standalone-publish-btn"
@@ -179,8 +169,8 @@
         >
           {studio.publishing ? "Публикуем…" : studio.publishBtnLabel}
         </button>
-      {/if}
-    </div>
+      </div>
+    {/if}
   </div>
 
   {#if studio.drafts.lastPublished}
@@ -207,11 +197,6 @@
     publishing={studio.publishing}
     onDirty={() => studio.markDirty()}
     onConfirm={() => void studio.confirmPublish()}
-  />
-
-  <SaveTemplateSheet
-    bind:open={saveTemplateOpen}
-    onCreate={(input) => studio.createTemplate(input)}
   />
 
   <AiAssistantModal
@@ -339,35 +324,6 @@
     position: sticky;
     bottom: 10px;
     z-index: 20;
-  }
-
-  .secondary-action-btn {
-    width: 100%;
-    border: 1px solid var(--wb-sep);
-    border-radius: 11px;
-    padding: 10px 14px;
-    background: var(--wb-surface);
-    color: var(--wb-text);
-    font-size: 13.5px;
-    font-weight: 600;
-    cursor: pointer;
-    transition:
-      opacity 0.14s,
-      background 0.14s,
-      transform 0.1s;
-  }
-
-  .secondary-action-btn:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--wb-text) 5%, var(--wb-surface));
-  }
-
-  .secondary-action-btn:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
-
-  .secondary-action-btn:not(:disabled):active {
-    transform: scale(0.99);
   }
 
   .standalone-publish-btn {

@@ -123,6 +123,19 @@ func checkQueue(t *testing.T, dsn string) {
 	key := strings.Repeat("a", 32)
 	submit(key)
 	reopen()
+	reopenPost := func(uid int64, key string, want int) string {
+		t.Helper()
+		scriptLaunch(s, uid, "Автор", false, "")
+		c, body := postJSON(t, srv.URL+"/api/reopen", `{"launch":"x","jobKey":"`+key+`"}`)
+		if c != want {
+			t.Fatalf("reopen %d: %s", c, body)
+		}
+		return body
+	}
+	reopenPost(55, key, 404)
+	if body := reopenPost(42, key, 200); !strings.Contains(body, "Читать") || !strings.Contains(body, "bold") || !strings.Contains(body, "pending") {
+		t.Fatal(body)
+	}
 	a.sendDue(ctx, now)
 	if s.Served("sendMessage") != 0 {
 		t.Fatal("too early")
@@ -153,6 +166,34 @@ func checkQueue(t *testing.T, dsn string) {
 	if s.Served("sendMessage") != 1 || a.queue.jobs[key].Message != 500 {
 		t.Fatal(a.queue.jobs)
 	}
+	if body := reopenPost(42, key, 200); !strings.Contains(body, "Читать") || !strings.Contains(body, "bold") || !strings.Contains(body, "sent") {
+		t.Fatal(body)
+	}
+	// Media history is available only to its owner and never enters scheduled jobs.
+	archiveKey := strings.Repeat("c", 32)
+	image := []byte("\x89PNG\r\n\x1a\n")
+	a.queue.archiveHistory(ctx, 42, false, publication{ChatID: -500, Text: "Archive", RequestKey: archiveKey, Images: []photo{{Base64: image, Spoiler: true}}}, 501)
+	reopen()
+	if body := reopenPost(42, archiveKey, 200); !strings.Contains(body, "image/png") || !strings.Contains(body, "iVBORw0KGgo=") || !strings.Contains(body, "spoiler") {
+		t.Fatal(body)
+	}
+	reopenPost(55, archiveKey, 404)
+	scriptLaunch(s, 42, "Автор", false, "")
+	if c, body := postJSON(t, srv.URL+"/api/scheduled", `{"launch":"x"}`); c != 200 || strings.Contains(body, archiveKey) {
+		t.Fatal(c, body)
+	}
+	// Legacy completed records may have no payload; text must still be readable.
+	legacyKey := strings.Repeat("d", 32)
+	legacy := job{Key: legacyKey, User: 42, Chat: -500, Text: "Legacy", Photos: 1, State: "sent", Finished: time.Now().UnixMilli()}
+	if err := a.queue.save(ctx, legacy, nil); err != nil {
+		t.Fatal(err)
+	}
+	reopen()
+	if body := reopenPost(42, legacyKey, 200); !strings.Contains(body, "Legacy") || !strings.Contains(body, `"mediaCount":1`) {
+		t.Fatal(body)
+	}
+	a.sendDue(ctx, now.Add(31*24*time.Hour))
+	reopenPost(42, archiveKey, 404)
 	key = strings.Repeat("b", 32)
 	submit(key)
 	s.ScriptOK("getChat", params{"id": -500, "type": "supergroup"})
@@ -161,4 +202,8 @@ func checkQueue(t *testing.T, dsn string) {
 	if s.Served("sendMessage") != 1 || a.queue.jobs[key].State != "failed" {
 		t.Fatal("permissions not rechecked")
 	}
+	if body := reopenPost(42, key, 200); !strings.Contains(body, "failed") || !strings.Contains(body, "Читать") {
+		t.Fatal(body)
+	}
+
 }

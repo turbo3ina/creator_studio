@@ -37,6 +37,7 @@
     contentJson = $bindable<Record<string, unknown> | null>(null),
     images = $bindable<AttachedImage[]>([]),
     button = $bindable<PostButton | null>(null),
+    ctaSheetOpen = $bindable(false),
     draftSavedText = "",
     autosaving = false,
     externalDocVersion = 0,
@@ -54,6 +55,7 @@
     contentJson: Record<string, unknown> | null;
     images: AttachedImage[];
     button: PostButton | null;
+    ctaSheetOpen: boolean;
     draftSavedText: string;
     autosaving?: boolean;
     externalDocVersion: number;
@@ -74,7 +76,6 @@
   let dragOver = $state(false);
   let showLinkPopover = $state(false);
   let linkUrlInput = $state("");
-  let ctaSheetOpen = $state(false);
 
   async function addImageFiles(fileList: FileList | File[]) {
     const added = await readImageFiles(fileList, images.length, onToast);

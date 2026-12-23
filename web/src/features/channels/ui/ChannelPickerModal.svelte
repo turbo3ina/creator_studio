@@ -63,8 +63,8 @@
       const accepted = await requestChatConnection(kind, current.signal);
       if (!active()) return;
       if (!accepted) {
-        status = "Выбор не подтверждён.";
-        manual = true;
+        // Closing the native picker without selecting a chat is not an error.
+        attemptedKind = null;
         return;
       }
       status = "Проверяем подключение…";

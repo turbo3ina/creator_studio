@@ -124,7 +124,7 @@
 
 <style>
   .help-btn {
-    flex-shrink: 0; width: 36px; height: 36px; border: 0;
+    flex-shrink: 0; width: 32px; height: 32px; border: 0;
     border-radius: 10px; background: var(--wb-surface); color: var(--wb-muted);
     display: grid; place-items: center; cursor: pointer;
   }

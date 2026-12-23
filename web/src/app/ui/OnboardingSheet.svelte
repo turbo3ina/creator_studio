@@ -62,6 +62,7 @@
     kind = type;
     baseline = new Set(connected.map(c => c.id));
     error = "";
+    manual = false;
     attempted = true;
     const bridge = getChatPage();
     if (typeof bridge?.requestChat !== "function") {
@@ -73,8 +74,9 @@
       const accepted = await requestChatConnection(type, controller.signal);
       if (!alive) return;
       if (!accepted) {
-        error = "Выбор не подтверждён. Попробуйте снова или подключите бота вручную.";
-        manual = true;
+        // Cancellation returns to the original onboarding step, without extra hints.
+        attempted = false;
+        kind = null;
         return;
       }
       // The picker can return before the bot receives its membership event.

@@ -130,7 +130,7 @@ func (a *api) post(w http.ResponseWriter, r *http.Request) {
 	}
 	uid := user.User.ID
 	ch := a.store.activeChannel(in.ChatID)
-	if !ch && !a.store.hasGroup(uid, in.ChatID) {
+	if !ch && !a.store.activeGroup(in.ChatID) {
 		writeJSON(w, 403, params{"reason": "Чат недоступен"})
 		return
 	}

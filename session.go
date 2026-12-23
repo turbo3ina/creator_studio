@@ -25,9 +25,10 @@ type webRequest struct {
 	JobKey   string
 	Entities []entity
 	AssistantOptions
-	Launch string `json:"launch"`
-	Text   string `json:"text"`
-	ChatID int64  `json:"chat_id"`
+	Launch      string `json:"launch"`
+	Text        string `json:"text"`
+	ChatID      int64  `json:"chat_id"`
+	ConnectType string `json:"connectType"`
 }
 
 // api serves the mini app endpoints over one bot and the chat store.
@@ -113,8 +114,9 @@ func (a *api) session(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"userId": data.User.ID, "botId": a.bot.id, "name": data.User.FirstName,
-		"canSend":    canSendOnce(data),
-		"canCorrect": a.ai != nil,
+		"botUsername": a.bot.username,
+		"canSend":     canSendOnce(data),
+		"canCorrect":  a.ai != nil,
 	})
 }
 
@@ -126,6 +128,17 @@ func (a *api) chats(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 	defer cancel()
+	// If the bot was added while the service was offline, a launch from
+	// that group provides a trusted discovery hint. Confirm current access first.
+	if data.Chat != nil && (data.Chat.Type == "supergroup" || data.Chat.Type == "group") &&
+		data.Chat.ID != 0 && !a.store.activeGroup(data.Chat.ID) {
+		id := data.Chat.ID
+		if allowed, err := a.bot.mayPublish(ctx, id, data.User.ID, false); err == nil && allowed {
+			if err := a.store.applyChat(ctx, wbChat{ID: id, Type: "supergroup"}, true); err != nil {
+				slog.Warn("Не удалось сохранить группу из мини-приложения")
+			}
+		}
+	}
 	chats, partial := a.publishTargets(ctx, data.User.ID)
 	writeJSON(w, http.StatusOK, params{"chats": chats, "partial": partial})
 }
@@ -177,7 +190,7 @@ func (a *api) publish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	channel := a.store.activeChannel(req.ChatID)
-	if !channel && !a.store.hasGroup(data.User.ID, req.ChatID) {
+	if !channel && !a.store.activeGroup(req.ChatID) {
 		writeJSON(w, 403, params{"reason": "Чат недоступен для публикации"})
 		return
 	}

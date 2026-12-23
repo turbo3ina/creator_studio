@@ -12,6 +12,7 @@ import (
 )
 
 type testService struct {
+	botID   int64
 	mu      sync.Mutex
 	replies map[string][]params
 	calls   map[string][]params
@@ -19,7 +20,7 @@ type testService struct {
 
 func fakeChat(t *testing.T) (*testService, *botClient) {
 	t.Helper()
-	s := &testService{replies: map[string][]params{}, calls: map[string][]params{}}
+	s := &testService{botID: 123, replies: map[string][]params{}, calls: map[string][]params{}}
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		method := strings.TrimPrefix(r.URL.Path, "/bot123:test/")
 		var p params
@@ -64,9 +65,9 @@ func (s *testService) Served(k string) int { return len(s.requests(k)) }
 
 func allowChat(s *testService, store *ChatStore) {
 	store.ActivateChat(-500, "Клуб", "supergroup")
-	store.AddMember(-500, 42)
 	s.ScriptOK("getChat", params{"id": -500, "type": "supergroup", "permissions": params{"can_send_messages": true}})
 	s.ScriptOK("getChatMember", params{"user": params{"id": 42}, "status": "member"})
+	s.ScriptOK("getChatMember", params{"user": params{"id": s.botID, "is_bot": true}, "status": "administrator"})
 }
 
 func TestPublishDenied(t *testing.T) {
@@ -76,7 +77,6 @@ func TestPublishDenied(t *testing.T) {
 		scriptLaunch(s, 42, "Автор", false, "")
 		if status != "unknown" {
 			store.ActivateChat(-500, "Канал", "channel")
-			store.AddMember(-500, 42)
 			s.ScriptOK("getChat", params{"id": -500, "type": "channel"})
 			s.ScriptOK("getChatMember", params{"user": params{"id": 42}, "status": status})
 		}
@@ -105,7 +105,6 @@ func TestBotEvents(t *testing.T) {
 		{"update_id": 3, "my_chat_member": params{"chat": params{"id": -2, "type": "channel"}, "from": params{"id": 42}, "new_chat_member": params{"status": "administrator"}}},
 		{"update_id": 4, "chat_member": params{"chat": params{"id": -1, "type": "supergroup"}, "new_chat_member": params{"status": "member", "user": params{"id": 7}}}},
 	})
-	s.ScriptOK("getChat", params{"id": -2, "type": "channel", "title": "Анонсы"})
 	s.ScriptOK("sendMessage", params{"message_id": 5})
 	s.ScriptError("getUpdates", 409, "conflict")
 	if err := b.poll(ctx, store, "https://example.org"); err == nil {
@@ -122,13 +121,13 @@ func TestBotEvents(t *testing.T) {
 	if msg["text"] != welcomeText || !strings.Contains(string(markup), "https://example.org") {
 		t.Fatal("button")
 	}
-	if !store.activeChannel(-2) || len(store.userGroups(42)) != 1 || len(store.userGroups(7)) != 1 {
+	if !store.activeChannel(-2) || !store.activeGroup(-1) {
 		t.Fatal("membership")
 	}
 	b.handle(ctx, store, "", update{UserChange: &change{Chat: wbChat{ID: -1}, New: member{Status: "left", User: wbUser{ID: 7}}}})
 	b.handle(ctx, store, "", update{BotChange: &change{Chat: wbChat{ID: -2}, New: member{Status: "kicked"}}})
 	b.handle(ctx, store, "", update{UserChange: &change{Chat: wbChat{ID: -1}, New: member{Status: "member", User: wbUser{ID: 9, IsBot: true}}}})
-	if store.activeChannel(-2) || len(store.userGroups(42)) != 1 || len(store.userGroups(7)) != 0 || len(store.userGroups(9)) != 0 {
+	if store.activeChannel(-2) || !store.activeGroup(-1) {
 		t.Fatal("removal or bot membership")
 	}
 }

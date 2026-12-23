@@ -11,6 +11,7 @@
     bot = null,
     onPick,
     onRefresh,
+    onConnect,
     onClose,
   }: {
     open: boolean;
@@ -19,6 +20,7 @@
     bot: StudioBot | null;
     onPick: (id: number) => void;
     onRefresh: () => void;
+    onConnect: () => void;
     onClose: () => void;
   } = $props();
   let search = $state("");
@@ -84,10 +86,10 @@
 
   {#snippet footer()}
     <div class="sheet-foot">
-      <div class="connect-box">
-        Добавьте бота {#if bot?.username}<code>@{bot.username}</code
-          >{:else}студии{/if} администратором в канал или группу, затем обновите список.
-      </div>
+      <button type="button" class="btn-connect" onclick={onConnect}>
+        Подключить канал или группу
+      </button>
+      {#if bot?.username}<div class="connect-box">Бот: @{bot.username}</div>{/if}
       <button
         type="button"
         class="btn-refresh"
@@ -226,6 +228,11 @@
     line-height: 1.4;
   }
 
+  .btn-connect {
+    width: 100%; border: 0; background: var(--wb-accent);
+    color: var(--wb-accent-text); font-weight: 600; font-size: 13px;
+    padding: 10px 12px; border-radius: 10px; cursor: pointer;
+  }
   .btn-refresh {
     width: 100%;
     border: 1px solid var(--wb-sep);

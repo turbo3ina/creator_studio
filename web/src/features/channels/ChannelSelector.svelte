@@ -1,6 +1,7 @@
 <script lang="ts">
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import FileText from "@lucide/svelte/icons/file-text";
+  import CircleHelp from "@lucide/svelte/icons/circle-help";
   import { getInitials } from "../../shared/lib/format";
   import type { StudioBot, StudioChannel } from "../../shared/types/studio";
   import ChannelPickerModal from "./ui/ChannelPickerModal.svelte";
@@ -17,6 +18,8 @@
     onSelect,
     onRefresh,
     onToggleLibrary,
+    onHelp,
+    onConnect,
   }: {
     channels: StudioChannel[];
     selectedChannelId: number | null;
@@ -29,6 +32,8 @@
     onSelect: (id: number) => void;
     onRefresh: () => void;
     onToggleLibrary: () => void;
+    onHelp: () => void;
+    onConnect: () => void;
   } = $props();
 
   let modalOpen = $state(false);
@@ -89,6 +94,9 @@
         <span class="lib-count">{draftsCount}</span>
       {/if}
     </button>
+    <button type="button" class="help-btn" aria-label="Как пользоваться Студией" title="Как пользоваться Студией" onclick={onHelp}>
+      <CircleHelp size={19} strokeWidth={1.9} />
+    </button>
   </div>
 
   {#if authError}
@@ -108,10 +116,17 @@
   {bot}
   onPick={handlePick}
   {onRefresh}
+  onConnect={() => { modalOpen = false; onConnect(); }}
   onClose={() => (modalOpen = false)}
 />
 
 <style>
+  .help-btn {
+    flex-shrink: 0; width: 36px; height: 36px; border: 0;
+    border-radius: 10px; background: var(--wb-surface); color: var(--wb-muted);
+    display: grid; place-items: center; cursor: pointer;
+  }
+  .help-btn:hover { color: var(--wb-accent); }
   .topbar {
     display: flex;
     flex-direction: column;

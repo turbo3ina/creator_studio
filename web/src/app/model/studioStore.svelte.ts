@@ -39,11 +39,13 @@ export class StudioStore {
   publishing = $state(false);
   when = $state("");
   publishSheetOpen = $state(false);
+  onboardingOpen = $state(false);
 
   private pendingRestoredChannelId: number | null = null;
 
   readonly canPublishNow = $derived(
     !this.channels.loading &&
+      !this.onboardingOpen &&
       this.canInteract &&
       !this.publishing &&
       Boolean(this.channels.selected?.canPublish) &&
@@ -302,6 +304,7 @@ export class StudioStore {
       !ch ||
       !ch.canPublish ||
       this.publishing ||
+      this.onboardingOpen ||
       this.activeTab === "library"
     )
       return;

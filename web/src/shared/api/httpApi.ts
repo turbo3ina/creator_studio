@@ -29,6 +29,7 @@ interface GoSessionResponse {
   canSend: boolean;
   userId: number;
   botId: number;
+  botUsername?: string;
   canCorrect: boolean;
 }
 
@@ -155,6 +156,7 @@ export const httpApi: StudioApiClient = {
       partial,
       bot: {
         id: session.botId,
+        username: session.botUsername,
         first_name: "WB Studio",
         pages_granted: true,
       },

@@ -87,6 +87,7 @@ func checkQueue(t *testing.T, dsn string) {
 	t.Setenv("STUDIO_OUTBOX_DIR", t.TempDir())
 	s, b := fakeChat(t)
 	b.id = time.Now().UnixNano()
+	s.botID = b.id
 	a := &api{store: NewChatStore(), bot: b}
 	ctx := context.Background()
 	if dsn != "" {

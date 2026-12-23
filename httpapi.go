@@ -65,6 +65,7 @@ func newMux(a *api) *http.ServeMux {
 	mux.HandleFunc("POST /session", a.session)
 	mux.HandleFunc("POST /api/ai/correct", a.correctText)
 	mux.HandleFunc("POST /chats", a.chats)
+	mux.HandleFunc("POST /api/connect-chat", a.prepareChatConnection)
 	mux.HandleFunc("POST /send", a.send)
 	mux.HandleFunc("POST /publish", a.publish)
 	return mux

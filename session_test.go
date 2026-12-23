@@ -137,11 +137,11 @@ func TestChatsEndpoint(t *testing.T) {
 	store.ActivateChat(-500, "Клуб", "supergroup")
 	store.ActivateChat(-600, "Анонсы", "supergroup")
 	store.DeactivateChat(-600)
-	store.AddMember(-500, 42)
-	store.AddMember(-600, 42) // inactive: must stay hidden
-	store.AddMember(-500, 7)  // another user
 
 	scriptLaunch(svc, 42, "Алиса", false, "")
+	svc.ScriptOK("getChat", params{"id": -500, "type": "supergroup", "title": "Клуб"})
+	svc.ScriptOK("getChatMember", params{"user": params{"id": 42}, "status": "administrator"})
+	svc.ScriptOK("getChatMember", params{"user": params{"id": 123, "is_bot": true}, "status": "administrator"})
 	status, body := postJSON(t, url+"/chats", `{"launch":"data"}`)
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", status, body)

@@ -11,12 +11,12 @@ import (
 
 var errChannelWrite = errors.New("не удалось сохранить изменение канала в PostgreSQL")
 
-// Only the polling goroutine writes after startup. IDs are discovery hints,
+// Writes are serialized by ChatStore.writeMu. IDs are discovery hints,
 // never a substitute for checking current WB Chat permissions.
 type channelDB struct {
 	pool  *pgxpool.Pool
 	botID int64
-	saved map[int64]bool // Owned by the single poller. Configured IDs may not be saved yet.
+	saved map[int64]string // Known stored chat types.
 }
 
 // Call before starting the poller or HTTP server. Never log driver errors:
@@ -51,45 +51,73 @@ func (s *ChatStore) connectChannels(ctx context.Context, dsn string, botID int64
 		pool.Close()
 		return errors.New("не удалось подготовить таблицу studio_channels")
 	}
-	rows, err := pool.Query(ctx, "SELECT channel_id FROM studio_channels WHERE bot_id = $1", botID)
-	if err == nil {
-		var ids []int64
-		ids, err = pgx.CollectRows(rows, pgx.RowTo[int64])
-		if err == nil {
-			saved := make(map[int64]bool, len(ids))
-			for _, id := range ids {
-				saved[id] = true
-				s.ActivateChat(id, "", "channel")
-			}
-			s.db = &channelDB{pool, botID, saved}
-			return nil
+	_, err = pool.Exec(ctx, `CREATE TABLE IF NOT EXISTS studio_groups (
+    bot_id bigint NOT NULL,
+    channel_id bigint NOT NULL,
+    PRIMARY KEY (bot_id, channel_id)
+ )`)
+	if err != nil {
+		pool.Close()
+		return errors.New("не удалось подготовить таблицу studio_groups")
+	}
+	saved := make(map[int64]string)
+	for _, item := range []struct{ table, typ string }{{"studio_channels", "channel"}, {"studio_groups", "supergroup"}} {
+		rows, err := pool.Query(ctx, "SELECT channel_id FROM "+item.table+" WHERE bot_id = $1", botID)
+		if err != nil {
+			pool.Close()
+			return errors.New("не удалось загрузить чаты из PostgreSQL")
+		}
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+		if err != nil {
+			pool.Close()
+			return errors.New("не удалось загрузить чаты из PostgreSQL")
+		}
+		for _, id := range ids {
+			saved[id] = item.typ
+			s.ActivateChat(id, "", item.typ)
 		}
 	}
-	pool.Close()
-	return errors.New("не удалось загрузить каналы из PostgreSQL")
+	s.db = &channelDB{pool, botID, saved}
+	return nil
 }
 
 // Save before changing visible state. Replaying a failed update is safe
 // even if PostgreSQL committed the change just before a disconnection.
 func (s *ChatStore) applyChat(ctx context.Context, chat wbChat, active bool) error {
-	if s.db != nil && (!active || !s.db.saved[chat.ID]) && (chat.Type == "channel" || (chat.Type == "" && s.activeChannel(chat.ID))) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	typ := chat.Type
+	if typ == "" {
+		typ = s.activeType(chat.ID)
+	}
+	if typ == "" && s.db != nil {
+		typ = s.db.saved[chat.ID]
+	}
+	if chat.ID == 0 || (typ != "channel" && typ != "supergroup") {
+		return nil
+	}
+	if s.db != nil && ((active && s.db.saved[chat.ID] != typ) || (!active && s.db.saved[chat.ID] == typ)) {
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		query := "DELETE FROM studio_channels WHERE bot_id=$1 AND channel_id=$2"
+		table := "studio_channels"
+		if typ == "supergroup" {
+			table = "studio_groups"
+		}
+		query := "DELETE FROM " + table + " WHERE bot_id=$1 AND channel_id=$2"
 		if active {
-			query = "INSERT INTO studio_channels (bot_id,channel_id) VALUES ($1,$2) ON CONFLICT DO NOTHING"
+			query = "INSERT INTO " + table + " (bot_id,channel_id) VALUES ($1,$2) ON CONFLICT DO NOTHING"
 		}
 		if _, err := s.db.pool.Exec(ctx, query, s.db.botID, chat.ID); err != nil {
 			return errChannelWrite
 		}
 		if active {
-			s.db.saved[chat.ID] = true
+			s.db.saved[chat.ID] = typ
 		} else {
 			delete(s.db.saved, chat.ID)
 		}
 	}
 	if active {
-		s.ActivateChat(chat.ID, chat.Title, chat.Type)
+		s.ActivateChat(chat.ID, chat.Title, typ)
 	} else {
 		s.DeactivateChat(chat.ID)
 	}

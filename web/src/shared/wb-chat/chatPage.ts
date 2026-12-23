@@ -10,6 +10,8 @@ export interface ChatPageBridge {
   ready: () => void;
   expand: () => void;
   close: () => void;
+  requestChat?: (id: string, callback: (ok: boolean) => void) => void;
+  openChatLink?: (url: string) => void;
   enableClosingConfirmation: () => void;
   disableClosingConfirmation: () => void;
   showAlert: (message: string, cb?: () => void) => void;

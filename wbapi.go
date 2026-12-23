@@ -14,6 +14,7 @@ import (
 
 type botClient struct {
 	id       int64
+	username string
 	endpoint string
 	http     *http.Client
 }
@@ -130,20 +131,35 @@ func (b *botClient) mayPublish(ctx context.Context, chatID, userID int64, channe
 	if chat.Type == "channel" {
 		return b.channelAccess(ctx, chatID, userID)
 	}
-	var m member
-	if err := b.call(ctx, "getChatMember", params{"chat_id": chatID, "user_id": userID}, &m); err != nil {
-		return false, err
-	}
-	if m.User.ID != userID || m.User.IsBot {
+	return b.groupAccess(ctx, chat, userID)
+}
+
+// Both the author and the bot must be able to write to the group right now.
+func (b *botClient) groupAccess(ctx context.Context, chat wbChat, uid int64) (bool, error) {
+	if uid == 0 || b.id == 0 || uid == b.id || chat.Type != "supergroup" {
 		return false, nil
 	}
-	switch m.Status {
-	case "creator", "administrator":
-		return true, nil
-	case "member":
-		return chat.Permissions.Send, nil
-	case "restricted":
-		return m.IsMember && m.Send, nil
+	for _, who := range []int64{uid, b.id} {
+		var m member
+		if err := b.call(ctx, "getChatMember", params{"chat_id": chat.ID, "user_id": who}, &m); err != nil {
+			return false, err
+		}
+		if m.User.ID != who || (who == uid && m.User.IsBot) {
+			return false, nil
+		}
+		switch m.Status {
+		case "creator", "administrator":
+		case "member":
+			if !chat.Permissions.Send {
+				return false, nil
+			}
+		case "restricted":
+			if !m.IsMember || !m.Send {
+				return false, nil
+			}
+		default:
+			return false, nil
+		}
 	}
-	return false, nil
+	return true, nil
 }

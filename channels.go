@@ -23,25 +23,6 @@ func (s *ChatStore) configureChannels(raw string) error {
 	return nil
 }
 
-func (s *ChatStore) activeChannel(id int64) bool {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	ch := s.chats[id]
-	return ch != nil && ch.active && ch.typ == "channel"
-}
-
-func (s *ChatStore) channelIDs() []int64 {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	var ids []int64
-	for id, ch := range s.chats {
-		if ch.active && ch.typ == "channel" {
-			ids = append(ids, id)
-		}
-	}
-	return ids
-}
-
 // A channel post may have no personal author. Check both identities live.
 func (b *botClient) channelAccess(ctx context.Context, id, uid int64) (bool, error) {
 	if b.id == 0 || uid == b.id {
@@ -64,7 +45,7 @@ func (b *botClient) channelAccess(ctx context.Context, id, uid int64) (bool, err
 }
 
 func (a *api) publishTargets(ctx context.Context, uid int64) ([]ChatInfo, bool) {
-	chats := a.store.userGroups(uid)
+	chats := make([]ChatInfo, 0)
 	partial := false
 	for _, id := range a.store.channelIDs() {
 		if ctx.Err() != nil {
@@ -95,6 +76,41 @@ func (a *api) publishTargets(ctx context.Context, uid int64) ([]ChatInfo, bool) 
 		}
 		chats = append(chats, ChatInfo{ID: id, Title: c.Title, Type: c.Type})
 	}
+	for _, id := range a.store.chatIDs("supergroup") {
+		if ctx.Err() != nil {
+			partial = true
+			break
+		}
+		var c wbChat
+		if err := a.bot.call(ctx, "getChat", params{"chat_id": id}, &c); err != nil {
+			if transientChatError(err) {
+				partial = true
+			}
+			continue
+		}
+		if c.ID != id || c.Type != "supergroup" || !a.store.activeGroup(id) {
+			continue
+		}
+		allowed, err := a.bot.groupAccess(ctx, c, uid)
+		if err != nil {
+			if transientChatError(err) {
+				partial = true
+			}
+			continue
+		}
+		if !allowed || !a.store.activeGroup(id) {
+			continue
+		}
+		if c.Title == "" {
+			c.Title = "Группа " + strconv.FormatInt(id, 10)
+		}
+		chats = append(chats, ChatInfo{ID: id, Title: c.Title, Type: c.Type})
+	}
 	sort.Slice(chats, func(i, j int) bool { return chats[i].Title < chats[j].Title })
 	return chats, partial
+}
+
+func transientChatError(err error) bool {
+	var e *wbError
+	return !errors.As(err, &e) || (e.Code != 400 && e.Code != 403)
 }

@@ -19,9 +19,13 @@ type update struct {
 	ID          int64                  `json:"update_id"`
 	ChannelPost *struct{ Chat wbChat } `json:"channel_post"`
 	Message     *struct {
-		Chat wbChat
-		From *wbUser
-		Text string
+		Chat   wbChat
+		From   *wbUser
+		Text   string
+		Shared *struct {
+			RequestID int   `json:"request_id"`
+			ChatID    int64 `json:"chat_id"`
+		} `json:"chat_shared"`
 	}
 	BotChange  *change `json:"my_chat_member"`
 	UserChange *change `json:"chat_member"`
@@ -30,6 +34,7 @@ type update struct {
 func verifyBotConfig(ctx context.Context, b *botClient) error {
 	var me struct {
 		ID           int64
+		Username     string
 		PagesGranted bool   `json:"pages_granted"`
 		PagesKey     string `json:"pages_key"`
 	}
@@ -37,6 +42,7 @@ func verifyBotConfig(ctx context.Context, b *botClient) error {
 		return err
 	}
 	b.id = me.ID
+	b.username = me.Username
 	if !me.PagesGranted || me.PagesKey == "" {
 		slog.Warn("Проверьте доступ бота к мини-приложениям WB Chat")
 	}
@@ -56,13 +62,18 @@ func (b *botClient) handle(ctx context.Context, s *ChatStore, studioURL string, 
 	}
 	if m := u.Message; m != nil {
 		if m.Chat.Type != "private" {
-			if err := s.applyChat(ctx, m.Chat, true); err != nil {
-				return err
+			return s.applyChat(ctx, m.Chat, true)
+		}
+		if m.Shared != nil && m.From != nil && !m.From.IsBot && m.From.ID != 0 &&
+			(m.Shared.RequestID == 4101 || m.Shared.RequestID == 4102) && m.Shared.ChatID != 0 {
+			// A platform-authenticated chat_shared identifies a chat, including an
+			// already connected bot. Record that hint even during a transient API outage.
+			// Listing and publishing always check current chat type and both identities.
+			typ := "supergroup"
+			if m.Shared.RequestID == 4102 {
+				typ = "channel"
 			}
-			if m.From != nil && !m.From.IsBot {
-				s.AddMember(m.Chat.ID, m.From.ID)
-			}
-			return nil
+			return s.applyChat(ctx, wbChat{ID: m.Shared.ChatID, Type: typ}, true)
 		}
 		fields := strings.Fields(m.Text)
 		if len(fields) == 0 || fields[0] != "/start" {
@@ -87,16 +98,12 @@ func (b *botClient) handle(ctx context.Context, s *ChatStore, studioURL string, 
 	case "left", "kicked":
 		if own {
 			return s.applyChat(ctx, chat, false)
-		} else {
-			s.RemoveMember(chat.ID, c.New.User.ID)
 		}
 		return nil
 	case "restricted":
 		if !c.New.IsMember {
 			if own {
 				return s.applyChat(ctx, chat, false)
-			} else {
-				s.RemoveMember(chat.ID, c.New.User.ID)
 			}
 			return nil
 		}
@@ -104,23 +111,7 @@ func (b *botClient) handle(ctx context.Context, s *ChatStore, studioURL string, 
 	default:
 		return nil
 	}
-	if own && chat.Title == "" {
-		var full wbChat
-		if err := b.call(ctx, "getChat", params{"chat_id": chat.ID}, &full); err == nil && full.ID == chat.ID {
-			chat = full
-		}
-	}
-	if err := s.applyChat(ctx, chat, true); err != nil {
-		return err
-	}
-	user := c.New.User
-	if own {
-		user = c.From
-	}
-	if !user.IsBot {
-		s.AddMember(chat.ID, user.ID)
-	}
-	return nil
+	return s.applyChat(ctx, chat, true)
 }
 
 func (b *botClient) poll(ctx context.Context, s *ChatStore, studioURL string) error {

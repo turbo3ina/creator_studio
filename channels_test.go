@@ -46,7 +46,6 @@ func TestChannelDiscoveryAndPublication(t *testing.T) {
 func TestChannelHiddenWithoutRights(t *testing.T) {
 	url, svc, store := newTestAPI(t)
 	store.ActivateChat(-33, "Закрытый", "channel")
-	store.AddMember(-33, 42)
 	for _, path := range []string{"/session", "/chats"} {
 		scriptLaunch(svc, 42, "Автор", false, "")
 		if path == "/chats" {

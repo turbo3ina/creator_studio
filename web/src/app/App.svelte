@@ -13,6 +13,7 @@
   import PublishConfirmSheet from "./ui/PublishConfirmSheet.svelte";
   import PublishResultModal from "./ui/PublishResultModal.svelte";
   import Toast from "./ui/Toast.svelte";
+  import OnboardingSheet from "./ui/OnboardingSheet.svelte";
   import { StudioStore } from "./model/studioStore.svelte";
   import { createHostBridge } from "./model/useHostBridge.svelte";
   import { moveAttachedImage } from "../shared/lib/imageReorder";
@@ -21,6 +22,27 @@
   const hostBridge = createHostBridge(studio);
 
   let saveTemplateOpen = $state(false);
+  let connectOnly = $state(false);
+  const onboardingKey = "studio_onboarding_v1_" + window.studioAccount;
+
+  function openOnboarding(onlyConnect = false) {
+    connectOnly = onlyConnect;
+    studio.onboardingOpen = true;
+  }
+
+  async function refreshConnectedChannels() {
+    const previousIds = new Set(studio.channels.items.map(c => c.id));
+    await studio.loadBootstrap();
+    const added = studio.channels.items.filter(c => c.type !== "personal" && c.canPublish && !previousIds.has(c.id));
+    if (added.length === 1 && studio.channels.selectedId === null) studio.selectChannel(added[0].id);
+  }
+
+  function closeOnboarding() {
+    studio.onboardingOpen = false;
+    if (!connectOnly) {
+      try { localStorage.setItem(onboardingKey, "done"); } catch { /* storage unavailable */ }
+    }
+  }
 
   const canSaveTemplate = $derived(
     Boolean(studio.composer.text.trim() && studio.composer.contentJson),
@@ -31,6 +53,11 @@
   onMount(() => {
     const unmountBridge = hostBridge.mount();
     studio.init();
+    try {
+      if (!localStorage.getItem(onboardingKey)) openOnboarding();
+    } catch {
+      openOnboarding();
+    }
     return () => {
       unmountBridge();
       studio.destroy();
@@ -49,6 +76,8 @@
     draftsCount={studio.drafts.items.length}
     libraryOpen={studio.activeTab === "library"}
     onSelect={(id) => studio.selectChannel(id)}
+    onHelp={() => openOnboarding()}
+    onConnect={() => openOnboarding(true)}
     onRefresh={() => {
       void studio.loadBootstrap();
       studio.toast.show("Список каналов обновлён");
@@ -214,6 +243,19 @@
     onRespond={(ok) => studio.dialog.respond(ok)}
   />
 
+  {#if studio.onboardingOpen}
+    <OnboardingSheet
+      {connectOnly}
+      bot={studio.channels.bot}
+      channels={studio.channels.items}
+      loading={studio.channels.loading}
+      authError={studio.channels.authError}
+      canCorrect={session.canCorrect}
+      onRefresh={refreshConnectedChannels}
+      onClose={closeOnboarding}
+      onFinish={() => { closeOnboarding(); studio.setTab("editor"); }}
+    />
+  {/if}
   <Toast message={studio.toast.message} />
 </div>
 

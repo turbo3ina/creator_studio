@@ -63,17 +63,19 @@ func TestPostgresChannelRestart(t *testing.T) {
 		t.Fatal("unexpected channel for other bot")
 	}
 	s = open(botID)
-	if len(s.channelIDs()) != 1 || !s.activeChannel(-700) {
-		t.Fatal("missing channel or persisted group")
+	if len(s.channelIDs()) != 1 || !s.activeChannel(-700) || !s.activeGroup(-701) {
+		t.Fatal("missing persisted channel or group")
 	}
 	a := api{store: s, bot: b}
 	svc.ScriptOK("getChatMember", params{"user": params{"id": 42}, "status": "member"})
+	svc.ScriptError("getChat", 400, "not in group")
 	if list, _ := a.publishTargets(ctx, 42); len(list) != 0 {
 		t.Fatal("restored ID bypassed permission check")
 	}
 	svc.ScriptOK("getChatMember", params{"user": params{"id": 42}, "status": "creator"})
 	svc.ScriptOK("getChatMember", params{"user": params{"id": botID, "is_bot": true}, "status": "administrator", "can_post_messages": true})
 	svc.ScriptOK("getChat", params{"id": -700, "type": "channel", "title": "New title"})
+	svc.ScriptError("getChat", 400, "not in group")
 	if list, partial := a.publishTargets(ctx, 42); partial || len(list) != 1 || list[0].Title != "New title" {
 		t.Fatal("restored channel not available")
 	}
@@ -97,5 +99,11 @@ func TestPostgresChannelRestart(t *testing.T) {
 	}
 	if err := event(s, removed); err != nil {
 		t.Fatal(err)
+	}
+	if err := event(s, `{"my_chat_member":{"chat":{"id":-701,"type":"supergroup"},"new_chat_member":{"status":"kicked"}}}`); err != nil {
+		t.Fatal(err)
+	}
+	if open(botID).activeGroup(-701) {
+		t.Fatal("removed group restored")
 	}
 }

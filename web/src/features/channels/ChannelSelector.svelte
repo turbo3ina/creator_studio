@@ -20,8 +20,7 @@
     onRefresh,
     onToggleLibrary,
     onHelp,
-    onConnect,
-    onOpen,
+    onConnected,
   }: {
     channels: StudioChannel[];
     selectedChannelId: number | null;
@@ -33,11 +32,10 @@
     compact?: boolean;
     modalOpen: boolean;
     onSelect: (id: number) => void;
-    onRefresh: () => void;
+    onRefresh: () => Promise<StudioChannel[]>;
     onToggleLibrary: () => void;
     onHelp: () => void;
-    onConnect: () => void;
-    onOpen: () => void;
+    onConnected: () => void;
   } = $props();
 
   const selected = $derived(
@@ -58,7 +56,7 @@
     <button
       type="button"
       class="channel-trigger"
-      onclick={() => { modalOpen = true; onOpen(); }}
+      onclick={() => (modalOpen = true)}
       aria-haspopup="dialog"
     >
       <div class={["avatar", hasError && "avatar-err"]}>
@@ -90,10 +88,10 @@
       class={["lib-btn", libraryOpen && "active"]}
       onclick={onToggleLibrary}
       aria-pressed={libraryOpen}
-      aria-label={compact ? `Библиотека${draftsCount ? " " + draftsCount : ""}` : undefined}
+      aria-label={compact ? `Шаблоны${draftsCount ? " " + draftsCount : ""}` : undefined}
     >
       <FileText size={14} strokeWidth={1.9} />
-      <span class="lib-label">Библиотека</span>
+      <span class="lib-label">Шаблоны</span>
       {#if draftsCount > 0}
         <span class="lib-count">{draftsCount}</span>
       {/if}
@@ -120,7 +118,7 @@
   {loading}
   onPick={handlePick}
   {onRefresh}
-  onConnect={() => { modalOpen = false; onConnect(); }}
+  {onConnected}
   onClose={() => (modalOpen = false)}
 />
 
@@ -130,7 +128,9 @@
     border-radius: 10px; background: var(--wb-surface); color: var(--wb-muted);
     display: grid; place-items: center; cursor: pointer;
   }
-  .help-btn:hover { color: var(--wb-accent); }
+  .help-btn { transition: background-color 140ms ease, color 140ms ease; }
+  .help-btn:hover { background: color-mix(in srgb, var(--wb-text) 8%, var(--wb-surface)); color: var(--wb-text); }
+
   .topbar {
     display: flex;
     flex-direction: column;
@@ -231,6 +231,7 @@
   }
 
   .lib-btn:hover {
+    background: color-mix(in srgb, var(--wb-text) 8%, var(--wb-surface));
     color: var(--wb-text);
   }
 
@@ -239,6 +240,8 @@
     border-color: color-mix(in srgb, var(--wb-accent) 40%, transparent);
     background: color-mix(in srgb, var(--wb-accent) 10%, var(--wb-surface));
   }
+
+  .lib-btn.active:hover { background: color-mix(in srgb, var(--wb-accent) 18%, var(--wb-surface)); }
 
   .lib-count {
     font-size: 11px;

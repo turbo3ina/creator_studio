@@ -22,7 +22,6 @@
   const studio = new StudioStore();
   const hostBridge = createHostBridge(studio);
 
-  let connectOnly = $state(false);
   let onboardingStep = $state<OnboardingStep>("connect");
   let onboardingSaving = $state(false);
 
@@ -31,15 +30,14 @@
       if (status !== "in_progress") studio.toast.show("Знакомство сохранено на устройстве. Повторим синхронизацию при входе.");
     });
   }
-  function openOnboarding(onlyConnect = false, step: OnboardingStep = "connect") {
-    connectOnly = onlyConnect;
+  function openOnboarding(step: OnboardingStep = "connect") {
     onboardingStep = step;
     studio.onboardingOpen = true;
-    if (!onlyConnect) void recordOnboarding("in_progress",step);
+    void recordOnboarding("in_progress",step);
   }
   function progressOnboarding(step: OnboardingStep) {
     onboardingStep = step;
-    if (!connectOnly) void recordOnboarding("in_progress",step);
+    void recordOnboarding("in_progress",step);
   }
 
   async function refreshConnectedChannels() {
@@ -52,21 +50,14 @@
 
   function connectionComplete() {
     studio.toast.show("Канал или группа подключены");
-    if (connectOnly) {
-      studio.onboardingOpen = false;
-      studio.channelPickerOpen = true;
-    }
   }
 
   async function closeOnboarding(status: "completed" | "skipped") {
     if (onboardingSaving) return;
-    if (!connectOnly) {
-      onboardingSaving=true;
-      try { await recordOnboarding(status,status==="completed" ? "library" : onboardingStep); }
-      finally { onboardingSaving=false; }
-    }
+    onboardingSaving=true;
+    try { await recordOnboarding(status,status==="completed" ? "library" : onboardingStep); }
+    finally { onboardingSaving=false; }
     studio.onboardingOpen = false;
-    if (connectOnly) studio.channelPickerOpen = true;
   }
 
   hostBridge.setupEffects();
@@ -75,7 +66,7 @@
     const unmountBridge = hostBridge.mount();
     studio.init();
     const saved=currentOnboarding();
-    if (!terminal(saved)) openOnboarding(false,saved.step);
+    if (!terminal(saved)) openOnboarding(saved.step);
     return () => {
       unmountBridge();
       studio.destroy();
@@ -96,11 +87,8 @@
     bind:modalOpen={studio.channelPickerOpen}
     onSelect={(id) => studio.selectChannel(id)}
     onHelp={() => openOnboarding()}
-    onConnect={() => openOnboarding(true)}
-    onOpen={() => { void studio.refreshChannels().catch(() => {}); }}
-    onRefresh={() => {
-      void studio.refreshChannels().then(() => studio.toast.show("Список каналов обновлён")).catch(() => {});
-    }}
+    onRefresh={refreshConnectedChannels}
+    onConnected={connectionComplete}
     onToggleLibrary={() => {
       if (studio.activeTab === "library") {
         studio.setTab("editor");
@@ -258,7 +246,6 @@
 
   {#if studio.onboardingOpen}
     <OnboardingSheet
-      {connectOnly}
       bot={studio.channels.bot}
       channels={studio.channels.items}
       loading={studio.channels.loading}

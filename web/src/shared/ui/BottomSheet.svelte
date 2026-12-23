@@ -33,6 +33,11 @@
   bind:open
   onOpenChange={handleOpenChange}
   shouldScaleBackground={false}
+  direction="bottom"
+  dismissible={true}
+  handleOnly={false}
+  closeThreshold={0.16}
+  scrollLockTimeout={150}
 >
   <Drawer.Portal>
     <Drawer.Overlay class={["bs-overlay", polished && "polished-overlay"]} />
@@ -103,7 +108,9 @@
   }
 
   .bs-handle-wrap {
-    padding: 9px 0 4px;
+    padding: 10px 0 8px;
+    cursor: grab;
+    touch-action: none;
     display: flex;
     justify-content: center;
     flex-shrink: 0;
@@ -186,7 +193,7 @@
 
   :global(.bs-content.polished-ui .bs-close) { width: 40px; height: 40px; background: transparent; border-radius: 8px; }
   @media (any-hover: hover) {
-    :global(.bs-content.polished-ui:has(.cta-form) .bs-close:hover) { background: color-mix(in srgb, var(--wb-text) 8%, var(--wb-surface)); color: var(--wb-text); }
+    :global(.bs-content.polished-ui .bs-close:hover) { background: transparent; color: var(--wb-text); }
   }
   :global(.bs-content.polished-ui .bs-title) { font-size: 16px; font-weight: 600; }
   :global(.bs-content.polished-ui .bs-sub) { font-size: 13px; color: var(--wb-polish-muted); }

@@ -2,7 +2,7 @@
   import { onDestroy, untrack } from "svelte";
   import { onboardingSteps, stepIndex, type OnboardingStep } from "../../features/onboarding/state";
   import BottomSheet from "../../shared/ui/BottomSheet.svelte";
-  import { postGoJson } from "../../shared/api/httpApi";
+  import { requestChatConnection, waitForConnectedChat, type ConnectKind } from "../../features/channels/connectChat";
   import { getChatPage } from "../../shared/wb-chat/chatPage";
   import type { StudioBot, StudioChannel } from "../../shared/types/studio";
   import Check from "@lucide/svelte/icons/check";
@@ -13,15 +13,15 @@
   import Calendar from "@lucide/svelte/icons/calendar";
   import Library from "@lucide/svelte/icons/library";
 
-  let { connectOnly, bot, channels, loading, authError, canCorrect, initialStep, saving, onProgress, onRefresh, onConnected, onClose, onFinish }: {
-    connectOnly: boolean; bot: StudioBot | null; channels: StudioChannel[];
+  let { bot, channels, loading, authError, canCorrect, initialStep, saving, onProgress, onRefresh, onConnected, onClose, onFinish }: {
+    bot: StudioBot | null; channels: StudioChannel[];
     loading: boolean; authError: string; canCorrect: boolean;
     initialStep: OnboardingStep; saving: boolean; onProgress: (step: OnboardingStep) => void;
     onRefresh: () => Promise<StudioChannel[]>; onConnected: () => void; onClose: () => void; onFinish: () => void;
   } = $props();
 
-  let step = $state(untrack(()=>connectOnly ? 0 : stepIndex(initialStep,canCorrect)));
-  let kind = $state<"channel" | "supergroup" | null>(null);
+  let step = $state(untrack(()=>stepIndex(initialStep,canCorrect)));
+  let kind = $state<ConnectKind | null>(null);
   let connecting = $state(false);
   let attempted = $state(false);
   let error = $state("");
@@ -29,29 +29,18 @@
   let alive = true;
   let checking = $state(false);
   let baseline = new Set<number>();
-  onDestroy(() => { alive = false; });
+  const controller = new AbortController();
+  onDestroy(() => { alive = false; controller.abort(); });
 
   async function refreshUntilConnected(): Promise<boolean> {
     if (checking) return false;
     checking = true;
     try {
-      // The confirmed picker can close before the platform delivers chat_shared
-      // or membership updates. Retry for up to ~21 seconds, then allow retry.
-      for (const delay of [0, 1000, 2000, 4000, 6000, 8000]) {
-        if (delay) await new Promise(resolve => setTimeout(resolve, delay));
-        if (!alive || step !== 0) return false;
-        try {
-          const latest = await onRefresh();
-          if (!alive || step !== 0) return false;
-          if (latest.some(c => c.canPublish && !baseline.has(c.id))) {
-            baseline = new Set(latest.map(c => c.id));
-            error = "";
-            onConnected();
-            return true;
-          }
-        } catch { /* temporary network or rights check failure; retry */ }
-      }
-      return false;
+      if (!kind || !await waitForConnectedChat(kind, baseline, onRefresh, () => alive && step === 0)) return false;
+      baseline = new Set(connected.map(c => c.id));
+      error = "";
+      onConnected();
+      return true;
     } finally { checking = false; }
   }
   const connected = $derived(channels.filter(c => c.type !== "personal" && c.canPublish));
@@ -65,7 +54,7 @@
     { title: "Сохраняйте полезное", text: "В библиотеке находятся черновики, шаблоны, история и отложенные публикации. Откройте «Черновики» и нажмите «Сохранить шаблон» у нужного поста.", icon: Library, preview: ["Черновики · Шаблоны", "История · Запланированные"] }
   ]);
   const current = $derived(step > 0 ? pages[step - 1] : null);
-  const total = $derived(connectOnly ? 1 : pages.length + 1);
+  const total = $derived(pages.length + 1);
   const last = $derived(step === total - 1);
 
   async function connect(type: "channel" | "supergroup") {
@@ -81,20 +70,7 @@
     }
     connecting = true;
     try {
-      const { id } = await postGoJson<{ id: string }>("/api/connect-chat", { connectType: type });
-      if (!id) throw new Error("Не удалось подготовить выбор чата");
-      const accepted = await new Promise<boolean>((resolve, reject) => {
-        const timer = window.setTimeout(() => resolve(false), 120000);
-        try {
-          bridge.requestChat!(id, (ok) => {
-            window.clearTimeout(timer);
-            resolve(ok);
-          });
-        } catch (err) {
-          window.clearTimeout(timer);
-          reject(err);
-        }
-      });
+      const accepted = await requestChatConnection(type, controller.signal);
       if (!alive) return;
       if (!accepted) {
         error = "Выбор не подтверждён. Попробуйте снова или подключите бота вручную.";
@@ -129,7 +105,7 @@
   }
   function moveStep(nextStep: number) {
     step=nextStep;
-    if(!connectOnly) onProgress(onboardingSteps(canCorrect)[step]);
+    onProgress(onboardingSteps(canCorrect)[step]);
   }
   function next() {
     if (last) onFinish();
@@ -140,21 +116,17 @@
 <svelte:window onfocus={refreshOnReturn} />
 <svelte:document onvisibilitychange={refreshOnReturn} />
 
-<BottomSheet polished open={true} title={connectOnly ? "Выберите канал или группу" : "Знакомство со студией автора"} subtitle={connectOnly ? "" : `Шаг ${step + 1} из ${total}`} {onClose}>
-  {#if !connectOnly}
+<BottomSheet polished open={true} title="Знакомство со студией автора" subtitle={ `Шаг ${step + 1} из ${total}`} {onClose}>
     <div class="progress" aria-label={`Шаг ${step + 1} из ${total}`}>
       {#each Array(total) as _, i}<span class={{ filled: i <= step }}></span>{/each}
     </div>
-  {/if}
   {#if step === 0}
-    {#if !connectOnly}
       <div class="hero-icon"><Plus size={27} strokeWidth={1.9} /></div>
       <h2>Подключите канал или группу</h2>
       <p>Выберите, куда Студия будет публиковать ваши посты. WB Chat попросит подтвердить добавление бота.</p>
       {#if connected.length}
         <div class="status success"><Check size={17} /> Доступно для публикации: {connected.length}</div>
       {/if}
-    {/if}
     <div class="choice" aria-label="Тип чата">
       <button type="button" disabled={connecting || checking || loading} onclick={() => connect("channel")}>{connecting && kind === "channel" ? "Подключаем…" : "Канал"}</button>
       <button type="button" disabled={connecting || checking || loading} onclick={() => connect("supergroup")}>{connecting && kind === "supergroup" ? "Подключаем…" : "Группа"}</button>
@@ -193,16 +165,16 @@
   {/if}
 
   {#snippet footer()}
-    {#if !connectOnly}<div class="actions">
+    <div class="actions">
       {#if step > 0}
         <button type="button" class="secondary" disabled={saving} onclick={() => moveStep(step-1)}>Назад</button>
-      {:else if !connectOnly}
+      {:else}
         <button type="button" class="secondary" disabled={saving} onclick={onClose}>Пропустить</button>
       {/if}
       <button type="button" class="primary" onclick={next} disabled={connecting || saving}>
-        {saving ? "Сохраняем…" : last ? (connectOnly ? "Готово" : "Начать работу") : step === 0 && !connected.length ? "Подключить позже" : "Далее"}
+        {saving ? "Сохраняем…" : last ? "Начать работу" : step === 0 && !connected.length ? "Подключить позже" : "Далее"}
       </button>
-    </div>{/if}
+    </div>
   {/snippet}
 </BottomSheet>
 

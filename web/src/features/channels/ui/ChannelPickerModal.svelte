@@ -1,6 +1,7 @@
 <script lang="ts">
   import Check from "@lucide/svelte/icons/check";
-  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
+  import { untrack, onDestroy } from "svelte";
+  import { requestChatConnection, waitForConnectedChat, type ConnectKind } from "../connectChat";
   import BottomSheet from "../../../shared/ui/BottomSheet.svelte";
   import { getInitials } from "../../../shared/lib/format";
   import type { StudioChannel } from "../../../shared/types/studio";
@@ -12,7 +13,7 @@
     loading = false,
     onPick,
     onRefresh,
-    onConnect,
+    onConnected,
     onClose,
   }: {
     open: boolean;
@@ -20,20 +21,99 @@
     selectedChannelId: number | null;
     loading?: boolean;
     onPick: (id: number) => void;
-    onRefresh: () => void;
-    onConnect: () => void;
+    onRefresh: () => Promise<StudioChannel[]>;
+    onConnected: () => void;
     onClose: () => void;
   } = $props();
   let search = $state("");
+  let connecting = $state<ConnectKind | null>(null);
+  let status = $state("");
+  let manual = $state(false);
+  let controller: AbortController | null = null;
+  let previous = new Set<number>();
+  let attemptedKind: ConnectKind | null = null;
+
+  function reset() {
+    controller?.abort();
+    controller = null;
+    connecting = null;
+    search = "";
+    status = "";
+    manual = false;
+    attemptedKind = null;
+  }
+
   $effect(() => {
-    if (!open) search = "";
+    if (open) untrack(() => { void onRefresh().catch(() => {}); });
+    else untrack(reset);
   });
+  onDestroy(() => controller?.abort());
+
+  async function connect(kind: ConnectKind) {
+    if (connecting || loading) return;
+    controller?.abort();
+    const current = new AbortController();
+    controller = current;
+    connecting = attemptedKind = kind;
+    previous = new Set(channels.map(c => c.id));
+    status = "";
+    manual = false;
+    const active = () => open && !current.signal.aborted;
+    try {
+      const accepted = await requestChatConnection(kind, current.signal);
+      if (!active()) return;
+      if (!accepted) {
+        status = "Выбор не подтверждён.";
+        manual = true;
+        return;
+      }
+      status = "Проверяем подключение…";
+      if (await waitForConnectedChat(kind, previous, onRefresh, active)) {
+        search = "";
+        status = "";
+        attemptedKind = null;
+        onConnected();
+      } else if (active()) {
+        status = "Получатель пока не появился. Проверьте права бота.";
+        manual = true;
+      }
+    } catch {
+      if (active()) {
+        status = "Не удалось открыть список WB Chat.";
+        manual = true;
+      }
+    } finally {
+      if (controller === current) {
+        connecting = null;
+        controller = null;
+      }
+    }
+  }
+
+  async function refreshOnReturn() {
+    if (!open || connecting || loading || !attemptedKind || document.visibilityState !== "visible") return;
+    try {
+      const latest = await onRefresh();
+      if (!open || !attemptedKind) return;
+      const kind = attemptedKind;
+      if (latest.some(c => c.canPublish && !previous.has(c.id) && (kind === "channel" ? c.type === "channel" : c.type !== "channel"))) {
+        search = "";
+        status = "";
+        manual = false;
+        attemptedKind = null;
+        onConnected();
+      }
+    } catch { /* next open will retry */ }
+  }
   const matches = $derived(
     channels.filter((c) =>
       c.title.toLowerCase().includes(search.trim().toLowerCase()),
     ),
   );
 </script>
+
+<svelte:window onfocus={refreshOnReturn} />
+<svelte:document onvisibilitychange={refreshOnReturn} />
 
 <BottomSheet polished {open} title="Выбор канала" {onClose}>
   <input
@@ -47,7 +127,7 @@
   />
   <div class="sheet-list">
     {#if channels.length === 0}
-      <div class="empty-channels">Каналы пока не подключены.</div>
+      <div class="empty-channels">{loading ? "Загрузка…" : "Каналы и группы пока не подключены."}</div>
     {:else}
       {#if !matches.length}<div class="empty-channels">Совпадений нет</div>{/if}
       {#each matches as ch (ch.id)}
@@ -83,21 +163,16 @@
     {/if}
   </div>
 
+  {#if status}<p class="connect-status" role="status">{status}</p>{/if}
+  {#if manual}<p class="connect-status">Добавьте бота администратором с правом публикации в WB Chat и вернитесь в Студию.</p>{/if}
+
   {#snippet footer()}
     <div class="sheet-foot">
-      <button type="button" class="btn-connect" onclick={onConnect}>
-        Подключить канал или группу
+      <button type="button" class="btn-connect" disabled={loading || !!connecting} onclick={() => connect("channel")}>
+        {connecting === "channel" ? "Подключаем…" : "Подключить канал"}
       </button>
-      <button
-        type="button"
-        class="btn-refresh"
-        aria-label="Обновить список каналов"
-        title="Обновить список каналов"
-        disabled={loading}
-        aria-busy={loading}
-        onclick={onRefresh}
-      >
-        <RefreshCw size={19} strokeWidth={1.9} />
+      <button type="button" class="btn-connect" disabled={loading || !!connecting} onclick={() => connect("supergroup")}>
+        {connecting === "supergroup" ? "Подключаем…" : "Подключить группу"}
       </button>
     </div>
   {/snippet}
@@ -217,7 +292,7 @@
 
   .sheet-foot {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 44px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     align-items: stretch;
   }
@@ -225,22 +300,10 @@
   .btn-connect {
     width: 100%; border: 0; background: var(--wb-accent);
     color: var(--wb-accent-text); font-weight: 600; font-size: 13px;
-    padding: 10px 12px; border-radius: 10px; cursor: pointer;
+    padding: 10px 4px; border-radius: 10px; cursor: pointer;
+    transition: background-color 140ms ease;
   }
-  .btn-refresh {
-    width: 44px;
-    display: grid;
-    place-items: center;
-    padding: 0;
-    border: 1px solid var(--wb-sep);
-    background: var(--wb-bg);
-    color: var(--wb-text);
-    font-weight: 600;
-    font-size: 13px;
-    border-radius: 10px;
-    cursor: pointer;
-  }
-
+  .connect-status { margin: 0; font-size: 12px; color: var(--wb-polish-muted); line-height: 1.4; }
   input { padding: 12px; margin-bottom: 0; min-height: 44px; border-radius: 8px; }
   .sheet-list { margin: 0; }
   .ch-item { min-height: 56px; padding: 8px 0; gap: 8px; }
@@ -249,7 +312,12 @@
   .sub, .empty-channels { color: var(--wb-polish-muted); }
   .status-err { font-weight: 500; background: none; padding: 0; }
   .btn-connect { color: var(--wb-polish-accent-text); min-height: 44px; border-radius: 8px; }
-  .btn-refresh { min-height: 44px; border-radius: 8px; }
-  .btn-refresh:disabled { opacity: .5; cursor: wait; }
+  .btn-connect:disabled { opacity: .5; cursor: wait; }
+  @media (any-hover: hover) {
+    .btn-connect:not(:disabled):hover { background: color-mix(in srgb, var(--wb-accent) 90%, #000); }
+  }
+  @media (any-hover: hover) and (prefers-color-scheme: dark) {
+    .btn-connect:not(:disabled):hover { background: color-mix(in srgb, var(--wb-accent) 90%, #fff); }
+  }
 
 </style>

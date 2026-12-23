@@ -1,6 +1,7 @@
 <script lang="ts">
   import BottomSheet from "../../../shared/ui/BottomSheet.svelte";
   import { isSafeHttpUrl } from "../../../shared/wb-chat/serializer";
+  import { normalizeUrlField, normalizeUrlInput } from "../../../shared/wb-chat/urlInput";
   import type { PostButton } from "../../../shared/types/studio";
 
   const CTA_STYLES: Array<{ id: PostButton["style"]; label: string }> = [
@@ -38,7 +39,7 @@
   function handleSave(ev: SubmitEvent) {
     ev.preventDefault();
     const t = ctaText.trim();
-    const u = ctaUrl.trim();
+    const u = normalizeUrlInput(ctaUrl.trim());
     if (!t || !u) {
       errorMsg = "Заполните текст кнопки и ссылку";
       return;
@@ -79,10 +80,16 @@
     <label class="field-group">
       <span>Ссылка (URL)</span>
       <input
-        type="url"
+        type="text"
+        inputmode="url"
+        autocapitalize="off"
+        spellcheck={false}
         class="field"
-        bind:value={ctaUrl}
-        oninput={() => (errorMsg = "")}
+        value={ctaUrl}
+        oninput={(event) => {
+          ctaUrl = normalizeUrlField(event);
+          errorMsg = "";
+        }}
         placeholder="https://..."
       />
     </label>

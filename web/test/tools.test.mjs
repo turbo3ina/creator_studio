@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { normalizeUrlField, normalizeUrlInput } from "../src/shared/wb-chat/urlInput.ts";
+import { isSafeHttpUrl } from "../src/shared/wb-chat/serializer.ts";
 import { computeTextDiff } from "../src/features/diff/textDiff.ts";
 import { analyzeAndAdaptPaste } from "../src/features/editor/pasteAdapter.ts";
 import { serializeEntitiesToMarkdown } from "../src/shared/wb-chat/serializer.ts";
@@ -248,4 +250,37 @@ test("serializeEntitiesToMarkdown converts WB entities to Markdown for Go /publi
     { type: "text_link", offset: 15, length: 6, url: "https://chat.wb.ru/" },
   ]);
   assert.equal(md, "*Привет* _мир_ `код` [ссылка](https://chat.wb.ru/)");
+});
+
+test("URL fields auto-prefix bare input without duplicating explicit protocols", () => {
+  for (const [raw, expected] of [
+    ["", ""],
+    ["w", "https://w"],
+    ["www.example.com/a?q=1#test", "https://www.example.com/a?q=1#test"],
+    ["http://example.com:8080", "http://example.com:8080"],
+    ["https://example.com/path", "https://example.com/path"],
+    ["https://https://example.com", "https://example.com"],
+    ["https://http://example.com", "http://example.com"],
+    ["localhost:8080/path", "https://localhost:8080/path"],
+    ["//example.com", "https://example.com"],
+    ["  example.com", "https://example.com"],
+  ]) assert.equal(normalizeUrlInput(raw), expected);
+  for (const unsafe of ["javascript:alert(1)", "data:text/html,hello", "ftp://example.com"]) {
+    assert.equal(normalizeUrlInput(unsafe), unsafe);
+    assert.equal(isSafeHttpUrl(normalizeUrlInput(unsafe)), false);
+  }
+});
+
+test("URL editor retains caret, supports clearing and typed explicit scheme", () => {
+  function field(value, pos = value.length, inputType = "insertText") {
+    const currentTarget = { value, selectionStart: pos, selectionEnd: pos,
+      setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; } };
+    const normalized = normalizeUrlField({ currentTarget, inputType });
+    return [normalized, currentTarget.selectionStart];
+  }
+  assert.deepEqual(field("w"), ["https://w", 9]);
+  assert.deepEqual(field("https://www", 10), ["https://www", 10]);
+  assert.deepEqual(field("https://https://"), ["https://", 8]);
+  assert.deepEqual(field("https://", 8, "deleteContentBackward"), ["", 0]);
+  assert.deepEqual(field(""), ["", 0]);
 });

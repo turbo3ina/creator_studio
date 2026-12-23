@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { normalizeUrlField } from "../../../shared/wb-chat/urlInput";
+
   let {
     url = $bindable(""),
     hasActiveLink = false,
@@ -22,9 +24,14 @@
   }}
 >
   <input
-    type="url"
+    type="text"
+    inputmode="url"
+    autocapitalize="off"
+    spellcheck={false}
     class="link-input"
-    bind:value={url}
+    aria-label="Ссылка (URL)"
+    value={url}
+    oninput={(event) => (url = normalizeUrlField(event))}
     placeholder="https://..."
   />
   <button type="submit" class="link-apply">ОК</button>

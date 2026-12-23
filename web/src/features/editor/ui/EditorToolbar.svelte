@@ -13,13 +13,11 @@
   import Redo2 from "@lucide/svelte/icons/redo-2";
 
   let {
-    font = $bindable("inherit"),
     editor = null,
     activeTick = 0,
     linkPopoverOpen = false,
     onToggleLink,
   }: {
-    font: string;
     editor: Editor | null;
     activeTick: number;
     linkPopoverOpen: boolean;
@@ -34,18 +32,6 @@
 
 <div class="toolbar-wrap">
   <div class="toolbar" role="toolbar" aria-label="Форматирование текста">
-    <select
-      aria-label="Шрифт редактора"
-      bind:value={font}
-      title="Только в редакторе. Для публикации используйте моноширинный код."
-    >
-      <option value="inherit">Обычный</option><option value="Georgia, serif"
-        >Georgia</option
-      >
-      <option value="Arial, sans-serif">Arial</option><option value="monospace"
-        >Моно</option
-      >
-    </select>
     <button
       type="button"
       class={["tbtn", isActive("bold") && "active"]}
@@ -155,14 +141,6 @@
 </div>
 
 <style>
-  select {
-    font-size: 12px;
-    border: 0;
-    border-radius: 6px;
-    color: var(--wb-text);
-    background: var(--wb-bg-sec);
-    padding: 6px;
-  }
   .toolbar-wrap {
     position: relative;
     min-width: 0;

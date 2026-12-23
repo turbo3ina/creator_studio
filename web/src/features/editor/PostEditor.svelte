@@ -8,6 +8,7 @@
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import X from "@lucide/svelte/icons/x";
   import { SpoilerMark } from "./spoilerExtension";
+  import { normalizeUrlInput } from "../../shared/wb-chat/urlInput";
   import {
     isSafeHttpUrl,
     serializeDocToWb,
@@ -65,7 +66,6 @@
     onDismissAdaptation: () => void;
   } = $props();
 
-  let font = $state("inherit");
   let editorEl = $state<HTMLDivElement | null>(null);
   let fileInputEl = $state<HTMLInputElement | null>(null);
   let editor = $state<Editor | null>(null);
@@ -212,13 +212,13 @@
   function toggleLinkPopover() {
     if (!editor) return;
     const currentHref = editor.getAttributes("link")?.href || "";
-    linkUrlInput = currentHref || "https://";
+    linkUrlInput = currentHref || "";
     showLinkPopover = !showLinkPopover;
   }
 
   function applyLink() {
     if (!editor) return;
-    const trimmed = linkUrlInput.trim();
+    const trimmed = normalizeUrlInput(linkUrlInput.trim());
     if (!trimmed || trimmed === "https://") {
       editor.chain().focus().extendMarkRange("link").unsetLink().run();
       showLinkPopover = false;
@@ -275,7 +275,6 @@
   }}
 >
   <EditorToolbar
-    bind:font
     {editor}
     {activeTick}
     linkPopoverOpen={showLinkPopover}
@@ -292,10 +291,7 @@
     />
   {/if}
 
-  {#if font !== "inherit"}<small style="padding:4px 12px;color:var(--wb-muted)"
-      >Шрифт меняется только в редакторе</small
-    >{/if}
-  <div bind:this={editorEl} style:font-family={font} class="editor-host"></div>
+  <div bind:this={editorEl} class="editor-host"></div>
 
   <MediaAttachments bind:images {button} {onDirty} />
 

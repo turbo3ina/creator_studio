@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"sync/atomic"
 	"time"
 )
 
@@ -30,6 +31,8 @@ type webRequest struct {
 // api serves the mini app endpoints over one bot and the chat store.
 type api struct {
 	ai *aiConfig
+	// polling distinguishes the live HTTP server from the event poller.
+	polling atomic.Bool
 	// demo is true without WBCHAT_BOT_TOKEN: the pages serve, every API
 	// request answers 403.
 	demo bool

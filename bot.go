@@ -154,3 +154,17 @@ func (b *botClient) poll(ctx context.Context, s *ChatStore, studioURL string) er
 	}
 	return nil
 }
+
+// A failed event poller must not take down the authenticated HTTP mini app.
+// In particular, do not automatically compete for updates after a 409.
+func (a *api) runBotPolling(ctx context.Context, studioURL string) {
+	defer a.polling.Store(false)
+	if err := a.bot.poll(ctx, a.store, studioURL); err != nil && ctx.Err() == nil {
+		var apiErr *wbError
+		if errors.As(err, &apiErr) && apiErr.Code == 409 {
+			slog.Warn("WB Chat: конфликт опроса обновлений. HTTP-сервер продолжает работу. Остановите другой экземпляр бота и перезапустите сервис.", "err", err)
+			return
+		}
+		slog.Error("Опрос обновлений остановлен; HTTP-сервер продолжает работу.", "err", err)
+	}
+}

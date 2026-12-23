@@ -46,7 +46,7 @@ func newMux(a *api) *http.ServeMux {
 		_, _ = w.Write([]byte(index))
 	})
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "demo": a.demo})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "demo": a.demo, "polling": a.polling.Load()})
 	})
 	mux.HandleFunc("GET /chat-page.js", func(w http.ResponseWriter, r *http.Request) {
 		if a.demo {

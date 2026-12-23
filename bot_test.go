@@ -144,3 +144,30 @@ func TestChannelPermission(t *testing.T) {
 		t.Fatal("wrong user")
 	}
 }
+
+func TestPollConflictKeepsHTTP(t *testing.T) {
+	s, b := fakeChat(t)
+	a := &api{bot: b, store: NewChatStore()}
+	a.polling.Store(true)
+	ts := httptest.NewServer(newMux(a))
+	defer ts.Close()
+
+	if code, body := get(t, ts.URL+"/health"); code != 200 || !strings.Contains(body, `"polling":true`) {
+		t.Fatal(code, body)
+	}
+	s.ScriptError("getUpdates", 409, "conflict")
+	a.runBotPolling(context.Background(), "https://example.org")
+	if code, body := get(t, ts.URL+"/health"); code != 200 || !strings.Contains(body, `"polling":false`) || !strings.Contains(body, `"demo":false`) {
+		t.Fatal(code, body)
+	}
+	if code, _ := postJSON(t, ts.URL+"/session", `{}`); code != 401 {
+		t.Fatal("authentication weakened:", code)
+	}
+	scriptLaunch(s, 42, "Автор", true, "8125")
+	if code, body := postJSON(t, ts.URL+"/session", `{"launch":"data"}`); code != 200 {
+		t.Fatal(code, body)
+	}
+	if s.Served("getUpdates") != 1 {
+		t.Fatal("polling conflict must not retry automatically")
+	}
+}

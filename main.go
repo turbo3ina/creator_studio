@@ -67,12 +67,8 @@ func main() {
 		}
 		a.bot = bot
 
-		go func() {
-			if err := bot.poll(ctx, a.store, studioURL); err != nil && ctx.Err() == nil {
-				slog.Error("Опрос обновлений остановлен. Проверьте подключение, webhook тестового бота и токен.", "err", err)
-				os.Exit(1)
-			}
-		}()
+		a.polling.Store(true)
+		go a.runBotPolling(ctx, studioURL)
 	}
 
 	host := "0.0.0.0"

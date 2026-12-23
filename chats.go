@@ -20,12 +20,9 @@ type chatState struct {
 	active bool // false once the bot was removed from the chat
 }
 
-// ChatStore remembers which chats the bot was added to and which users it
-// has seen there: {user_id: [chat_id, ...]}. In memory only, as the task
-// requires; the method set is deliberately narrow, so a durable
-// implementation (UpdateStore, sqlite) can replace it without touching the
-// handlers.
+// Channel IDs can be restored from PostgreSQL. Membership and titles are transient.
 type ChatStore struct {
+	db    *channelDB
 	mu    sync.RWMutex
 	users map[int64]map[int64]struct{} // user id -> chat ids
 	chats map[int64]*chatState         // chat id -> state

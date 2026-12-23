@@ -1,0 +1,98 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestPostgresConfigError(t *testing.T) {
+	err := NewChatStore().connectChannels(context.Background(), "postgresql://private-secret@%zz", 1)
+	if err == nil || strings.Contains(err.Error(), "private-secret") {
+		t.Fatal("expected sanitized error")
+	}
+}
+
+func TestPostgresChannelRestart(t *testing.T) {
+	dsn := os.Getenv("STUDIO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("set STUDIO_TEST_DATABASE_URL to a disposable PostgreSQL database")
+	}
+	ctx := context.Background()
+	botID := time.Now().UnixNano()
+	open := func(id int64) *ChatStore {
+		t.Helper()
+		s := NewChatStore()
+		if err := s.connectChannels(ctx, dsn, id); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(s.db.pool.Close)
+		return s
+	}
+	svc, b := fakeChat(t)
+	b.id = botID
+	event := func(s *ChatStore, raw string) error {
+		t.Helper()
+		var u update
+		if err := json.Unmarshal([]byte(raw), &u); err != nil {
+			t.Fatal(err)
+		}
+		return b.handle(ctx, s, "", u)
+	}
+	const added = `{"my_chat_member":{"chat":{"id":-700,"type":"channel","title":"Test"},"new_chat_member":{"status":"administrator","can_post_messages":true}}}`
+	const post = `{"channel_post":{"chat":{"id":-700,"type":"channel","title":"Test"}}}`
+	const removed = `{"my_chat_member":{"chat":{"id":-700,"type":"channel"},"new_chat_member":{"status":"kicked"}}}`
+	s := open(botID)
+	for _, raw := range []string{added, added, post, `{"message":{"chat":{"id":-701,"type":"supergroup"}}}`} {
+		if err := event(s, raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.db.pool.Close()
+	if err := event(s, removed); !errors.Is(err, errChannelWrite) || !s.activeChannel(-700) {
+		t.Fatal("failed write changed local state")
+	}
+	if len(open(botID+1).channelIDs()) != 0 {
+		t.Fatal("unexpected channel for other bot")
+	}
+	s = open(botID)
+	if len(s.channelIDs()) != 1 || !s.activeChannel(-700) {
+		t.Fatal("missing channel or persisted group")
+	}
+	a := api{store: s, bot: b}
+	svc.ScriptOK("getChatMember", params{"user": params{"id": 42}, "status": "member"})
+	if list, _ := a.publishTargets(ctx, 42); len(list) != 0 {
+		t.Fatal("restored ID bypassed permission check")
+	}
+	svc.ScriptOK("getChatMember", params{"user": params{"id": 42}, "status": "creator"})
+	svc.ScriptOK("getChatMember", params{"user": params{"id": botID, "is_bot": true}, "status": "administrator", "can_post_messages": true})
+	svc.ScriptOK("getChat", params{"id": -700, "type": "channel", "title": "New title"})
+	if list, partial := a.publishTargets(ctx, 42); partial || len(list) != 1 || list[0].Title != "New title" {
+		t.Fatal("restored channel not available")
+	}
+	for _, raw := range []string{removed, removed} {
+		if err := event(s, raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.db.pool.Close()
+	s = open(botID)
+	if s.activeChannel(-700) {
+		t.Fatal("removed bot restored")
+	}
+	if err := event(s, post); err != nil {
+		t.Fatal(err)
+	}
+	s.db.pool.Close()
+	s = open(botID)
+	if !s.activeChannel(-700) {
+		t.Fatal("channel_post was not saved")
+	}
+	if err := event(s, removed); err != nil {
+		t.Fatal(err)
+	}
+}

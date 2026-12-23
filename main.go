@@ -71,6 +71,16 @@ func main() {
 			os.Exit(1)
 		}
 
+		if dsn := os.Getenv("DATABASE_URL"); dsn != "" {
+			if err := a.store.connectChannels(ctx, dsn, bot.id); err != nil {
+				slog.Error("Хранилище каналов недоступно", "err", err)
+				os.Exit(1)
+			}
+			defer a.store.db.pool.Close()
+			slog.Info("Хранилище каналов PostgreSQL подключено")
+		} else {
+			slog.Warn("DATABASE_URL не задан, каналы хранятся в памяти")
+		}
 		a.polling.Store(true)
 		go a.runBotPolling(ctx, studioURL)
 	}

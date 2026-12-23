@@ -52,12 +52,13 @@ func verifyBotConfig(ctx context.Context, b *botClient) error {
 
 func (b *botClient) handle(ctx context.Context, s *ChatStore, studioURL string, u update) error {
 	if p := u.ChannelPost; p != nil && p.Chat.Type == "channel" {
-		s.ActivateChat(p.Chat.ID, p.Chat.Title, p.Chat.Type)
-		return nil
+		return s.applyChat(ctx, p.Chat, true)
 	}
 	if m := u.Message; m != nil {
 		if m.Chat.Type != "private" {
-			s.ActivateChat(m.Chat.ID, m.Chat.Title, m.Chat.Type)
+			if err := s.applyChat(ctx, m.Chat, true); err != nil {
+				return err
+			}
 			if m.From != nil && !m.From.IsBot {
 				s.AddMember(m.Chat.ID, m.From.ID)
 			}
@@ -85,7 +86,7 @@ func (b *botClient) handle(ctx context.Context, s *ChatStore, studioURL string, 
 	switch c.New.Status {
 	case "left", "kicked":
 		if own {
-			s.DeactivateChat(chat.ID)
+			return s.applyChat(ctx, chat, false)
 		} else {
 			s.RemoveMember(chat.ID, c.New.User.ID)
 		}
@@ -93,7 +94,7 @@ func (b *botClient) handle(ctx context.Context, s *ChatStore, studioURL string, 
 	case "restricted":
 		if !c.New.IsMember {
 			if own {
-				s.DeactivateChat(chat.ID)
+				return s.applyChat(ctx, chat, false)
 			} else {
 				s.RemoveMember(chat.ID, c.New.User.ID)
 			}
@@ -109,7 +110,9 @@ func (b *botClient) handle(ctx context.Context, s *ChatStore, studioURL string, 
 			chat = full
 		}
 	}
-	s.ActivateChat(chat.ID, chat.Title, chat.Type)
+	if err := s.applyChat(ctx, chat, true); err != nil {
+		return err
+	}
 	user := c.New.User
 	if own {
 		user = c.From
@@ -153,8 +156,21 @@ func (b *botClient) poll(ctx context.Context, s *ChatStore, studioURL string) er
 			if u.ID < offset {
 				continue
 			}
-			if err := b.handle(ctx, s, studioURL, u); err != nil {
+			// Do not acknowledge a channel update until the database has accepted it.
+			for retry := time.Second; ; retry = min(retry*2, 30*time.Second) {
+				err := b.handle(ctx, s, studioURL, u)
+				if err == nil {
+					break
+				}
 				slog.Warn("обработка события WB Chat", "err", err)
+				if !errors.Is(err, errChannelWrite) {
+					break
+				}
+				select {
+				case <-ctx.Done():
+					return nil
+				case <-time.After(retry):
+				}
 			}
 			offset = u.ID + 1
 		}

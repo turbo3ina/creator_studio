@@ -1,0 +1,146 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+type testService struct {
+	mu      sync.Mutex
+	replies map[string][]params
+	calls   map[string][]params
+}
+
+func fakeChat(t *testing.T) (*testService, *botClient) {
+	t.Helper()
+	s := &testService{replies: map[string][]params{}, calls: map[string][]params{}}
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method := strings.TrimPrefix(r.URL.Path, "/bot123:test/")
+		var p params
+		if r.Method != "POST" || r.Header.Get("Content-Type") != "application/json" || json.NewDecoder(r.Body).Decode(&p) != nil {
+			t.Error("invalid bot request")
+			w.WriteHeader(400)
+			return
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.calls[method] = append(s.calls[method], p)
+		q := s.replies[method]
+		if len(q) == 0 {
+			t.Errorf("unexpected %s", method)
+			w.WriteHeader(400)
+			return
+		}
+		s.replies[method] = q[1:]
+		if code, ok := q[0]["error_code"].(int); ok {
+			w.WriteHeader(code)
+		}
+		json.NewEncoder(w).Encode(q[0])
+	}))
+	t.Cleanup(ts.Close)
+	return s, &botClient{ts.URL + "/bot123:test/", ts.Client()}
+}
+func (s *testService) queue(k string, p params) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.replies[k] = append(s.replies[k], p)
+}
+func (s *testService) ScriptOK(k string, v any) { s.queue(k, params{"ok": true, "result": v}) }
+func (s *testService) ScriptError(k string, n int, d string) {
+	s.queue(k, params{"ok": false, "error_code": n, "description": d})
+}
+func (s *testService) requests(k string) []params {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.calls[k]
+}
+func (s *testService) Served(k string) int { return len(s.requests(k)) }
+
+func allowChat(s *testService, store *ChatStore) {
+	store.ActivateChat(-500, "Клуб", "supergroup")
+	store.AddMember(-500, 42)
+	s.ScriptOK("getChat", params{"id": -500, "type": "supergroup", "permissions": params{"can_send_messages": true}})
+	s.ScriptOK("getChatMember", params{"user": params{"id": 42}, "status": "member"})
+}
+
+func TestPublishDenied(t *testing.T) {
+	url, s, store := newTestAPI(t)
+	const body = `{"launch":"data","chat_id":-500,"text":"Тест"}`
+	for _, status := range []string{"unknown", "left", "member", "administrator"} {
+		scriptLaunch(s, 42, "Автор", false, "")
+		if status != "unknown" {
+			store.ActivateChat(-500, "Канал", "channel")
+			store.AddMember(-500, 42)
+			s.ScriptOK("getChat", params{"id": -500, "type": "channel"})
+			s.ScriptOK("getChatMember", params{"user": params{"id": 42}, "status": status})
+		}
+		if code, _ := postJSON(t, url+"/publish", body); code != 403 {
+			t.Fatal(status, code)
+		}
+	}
+	if s.Served("sendMessage") != 0 {
+		t.Fatal("unauthorized send")
+	}
+}
+
+func TestBotEvents(t *testing.T) {
+	s, b := fakeChat(t)
+	s.ScriptOK("getMe", params{"pages_granted": true, "pages_key": "test"})
+	s.ScriptOK("getWebhookInfo", params{"url": ""})
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := verifyBotConfig(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	store := NewChatStore()
+	s.ScriptOK("getUpdates", []params{
+		{"update_id": 1, "message": params{"chat": params{"id": 42, "type": "private"}, "text": "/start"}},
+		{"update_id": 2, "message": params{"chat": params{"id": -1, "type": "supergroup", "title": "Клуб"}, "from": params{"id": 42}}},
+		{"update_id": 3, "my_chat_member": params{"chat": params{"id": -2, "type": "channel"}, "from": params{"id": 42}, "new_chat_member": params{"status": "administrator"}}},
+		{"update_id": 4, "chat_member": params{"chat": params{"id": -1, "type": "supergroup"}, "new_chat_member": params{"status": "member", "user": params{"id": 7}}}},
+	})
+	s.ScriptOK("getChat", params{"id": -2, "type": "channel", "title": "Анонсы"})
+	s.ScriptOK("sendMessage", params{"message_id": 5})
+	s.ScriptError("getUpdates", 409, "conflict")
+	if err := b.poll(ctx, store, "https://example.org"); err == nil {
+		t.Fatal("expected conflict")
+	}
+	if s.Served("getUpdates") != 2 || s.requests("getUpdates")[1]["offset"] != float64(5) {
+		t.Fatal("offset")
+	}
+	if s.Served("sendMessage") != 1 {
+		t.Fatal("start")
+	}
+	msg := s.requests("sendMessage")[0]
+	markup, _ := json.Marshal(msg["reply_markup"])
+	if msg["text"] != welcomeText || !strings.Contains(string(markup), "https://example.org") {
+		t.Fatal("button")
+	}
+	if len(store.UserChats(42)) != 2 || len(store.UserChats(7)) != 1 {
+		t.Fatal("membership")
+	}
+	b.handle(ctx, store, "", update{UserChange: &change{Chat: wbChat{ID: -1}, New: member{Status: "left", User: wbUser{ID: 7}}}})
+	b.handle(ctx, store, "", update{BotChange: &change{Chat: wbChat{ID: -2}, New: member{Status: "kicked"}}})
+	b.handle(ctx, store, "", update{UserChange: &change{Chat: wbChat{ID: -1}, New: member{Status: "member", User: wbUser{ID: 9, IsBot: true}}}})
+	if len(store.UserChats(42)) != 1 || len(store.UserChats(7)) != 0 || len(store.UserChats(9)) != 0 {
+		t.Fatal("removal or bot membership")
+	}
+}
+
+func TestChannelPermission(t *testing.T) {
+	s, b := fakeChat(t)
+	s.ScriptOK("getChat", params{"id": -500, "type": "channel"})
+	s.ScriptOK("getChatMember", params{"user": params{"id": 42}, "status": "administrator", "can_post_messages": true})
+	if ok, err := b.mayPublish(context.Background(), -500, 42); err != nil || !ok {
+		t.Fatal(err)
+	}
+	if s.requests("getChatMember")[0]["user_id"] != float64(42) {
+		t.Fatal("wrong user")
+	}
+}

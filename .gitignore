@@ -1,0 +1,44 @@
+# Credentials and machine settings
+.env
+.env.*
+!.env.example
+ai.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.local
+.railway/
+.netrc
+.ssh/
+.aws/
+.config/
+
+# Build output, logs, temporary data
+/allinone
+/out
+/studio
+/local_demo
+/bin/
+/dist/
+/tmp/
+*.exe
+*.test
+*.out
+*.log
+*.db
+*.sqlite*
+*.bak
+*.zip
+*.tar.gz
+__pycache__/
+*.pyc
+
+# Editor files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.swp
+*~

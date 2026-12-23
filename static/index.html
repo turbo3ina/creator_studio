@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Студия автора · WB Chat</title>
+<script src="/chat-page.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f4f8;color:#201e28;font:16px/1.45 system-ui,sans-serif;--card:white;--soft:#f1eff5;--muted:#6b6678;--accent:#8024cb;--line:#e8e5ec}
+main{max-width:640px;margin:auto;padding: max(24px,env(safe-area-inset-top)) 18px max(24px,env(safe-area-inset-bottom))}
+header,nav,footer,.author{display:flex;align-items:center;gap:10px}
+header{font-size:19px;letter-spacing:-.6px;font-weight:750}
+.logo,.avatar{display:grid;place-items:center;background:linear-gradient(140deg,#ee16a9,#6821ce);color:white;width:36px;height:36px;border-radius:12px;font-size:15px}
+#mode{margin-left:auto;background:var(--soft);color:var(--muted);font-size:13px;letter-spacing:0;padding:5px 12px;border-radius:20px;font-weight:500}
+h1{margin:38px 0 4px;font-size:clamp(28px,6vw,36px);letter-spacing:-1.3px}
+p,footer{color:var(--muted);font-size:14px;margin:0}
+section{margin:22px 0 16px;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:22px;box-shadow:0 6px 24px #27134306}
+nav{background:var(--soft);padding:4px;border-radius:14px;gap:0}
+button{flex:1;border:0;border-radius:11px;background:transparent;font:600 14px system-ui;color:var(--muted);cursor:pointer;padding:11px 2px}
+button[aria-pressed=true]{background:var(--card);color:inherit;box-shadow:0 2px 5px #23183e12}
+textarea,article{width:100%;padding:20px 8px;min-height:235px;background:none;border:0;color:inherit;font:17px/1.55 system-ui;resize:vertical}
+textarea:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:10px}
+article{overflow-wrap:anywhere}
+.avatar{border-radius:50%}
+#copy{white-space:pre-wrap;margin-top:14px}
+footer{flex-wrap:wrap;padding:10px 6px 0;border-top:1px solid var(--line);justify-content:space-between}
+footer button{color:var(--accent);flex:none}
+#apply{color:var(--accent)}
+[hidden]{display:none!important}
+#assistant{border-top:1px solid var(--line);margin-top:10px;padding:14px 5px 4px}
+#toggle{color:var(--muted);font:500 13px system-ui;padding:8px 4px}
+#toggle:hover,#toggle[aria-expanded=true],#toggle span{color:var(--accent)}
+#toggle::after{content:"";display:inline-block;width:5px;height:5px;margin:0 4px 3px 9px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg)}
+#toggle[aria-expanded=true]::after{transform:rotate(225deg);margin-bottom:0}
+#hint{min-height:2.9em;margin:12px 0 0}
+#sample{font-size:13px;color:var(--accent)}
+#count{font-size:12px;margin-left:auto}
+#modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#modes button{overflow-wrap:anywhere;background:var(--soft);padding:8px 4px;min-height:38px;font-size:14px;line-height:1.2;color:inherit;border:1px solid transparent;text-wrap:balance}
+#modes [data-agent="custom"]{grid-column:1/-1}
+@media(max-width:500px){
+  #modes{gap:4px;margin-inline:-5px}
+  #modes button{font-size:clamp(12px,3.3vw,14px);padding:6px 2px;min-height:44px;hyphens:auto}
+  #modes [data-agent="custom"]{min-height:36px}
+}
+@media(max-width:360px){main{padding-inline:8px}section{padding-inline:9px}}
+#modes button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);box-shadow:none}
+#instruction,#brief,#style{width:100%;min-height:0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:inherit;font:16px/1.4 system-ui;margin-top:8px}
+#correct{background:var(--accent);color:white;padding:13px;width:100%;margin-top:12px}
+#draft{min-height:clamp(210px,34vh,360px)}
+body.local #actions,body.local #chatid,body.local header,body.local #destination{display:none}
+body.local h1{margin-top:20px}
+#suggestion{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0}
+#review{margin-top:12px;padding:12px;background:var(--soft);border-radius:12px}
+#review button{padding:8px 12px}
+#chatid{display:block;width:100%;padding:14px 16px;background:var(--card);border:1px solid var(--line);border-radius:15px;color:inherit;font:16px system-ui}
+#chatid:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#chatid:disabled{opacity:.48}
+#actions{display:flex;gap:10px;margin-top:10px}
+#actions button{flex:1;padding:16px;background:var(--accent);color:white;font-size:16px;border-radius:15px}
+button:disabled{opacity:.48;cursor:default}
+#status{text-align:center;margin:12px auto;max-width:420px}
+@media(prefers-color-scheme:dark){body{background:#16151b;color:#f8f6ff;--card:#222129;--soft:#302e38;--muted:#b8b4c6;--line:#3b3945;--accent:#a657ed}}
+</style>
+<main>
+<header><span class="logo">WB</span>WB Studio<span id="mode">Подключение</span></header>
+<h1>Студия автора</h1>
+<p id="destination">Проверяем запуск в WB Chat…</p>
+<section>
+<nav><button id="edit" aria-pressed="true">Редактор</button><button id="view" aria-pressed="false">Предпросмотр</button></nav>
+<textarea id="draft" aria-label="Текст поста" placeholder="Напишите или вставьте текст…" maxlength="4096"></textarea>
+<article hidden><div class="author"><span class="avatar" id="avatar">А</span><strong id="name">Автор</strong></div><div id="copy"></div></article>
+<footer><button id="toggle" aria-expanded="false" aria-controls="assistant" hidden><span aria-hidden="true">✦</span> Помощник автора</button><button id="undo" hidden>Отменить правку</button><span id="count">0 / 4096</span></footer>
+<div id="assistant" hidden>
+  <div id="modes" role="group" aria-label="Задача помощника">
+    <button data-agent="writer" data-hint="Создаст готовый пост по описанию ниже. Если поле пустое, возьмёт текст из редактора.">Написать пост</button>
+    <button data-agent="ideas" data-hint="Предложит пять тем для публикаций по описанию ниже или тексту из редактора.">Придумать идеи</button>
+    <button data-agent="expand" data-hint="Разовьёт короткую мысль из редактора в связный текст с аргументами и выводом.">Развить мысль</button>
+    <button data-agent="editor" data-hint="Сделает формулировки яснее, уберёт повторы и сохранит авторский голос.">Улучшить текст</button>
+    <button data-agent="corrector" data-hint="Исправит орфографию и пунктуацию, сохранив стиль текста.">Исправить ошибки</button>
+    <button data-agent="shortener" data-hint="Уберёт лишние слова, сохранив смысл, условия, даты и числа.">Сократить</button>
+    <button data-agent="headline" data-hint="Предложит заголовок и поставит его над исходным текстом без изменений в самом посте.">Придумать заголовок</button>
+    <button data-agent="style" data-hint="Перепишет текст в выбранном тоне, сохранив факты и ссылки.">Изменить стиль</button>
+    <button data-agent="structure" data-hint="Упорядочит заметки из редактора, разделит их на абзацы и списки.">Структу&shy;рировать</button>
+    <button data-agent="custom" data-hint="Отредактирует текст из редактора по вашим правилам. Введите их в поле ниже.">Своя инструкция</button>
+  </div>
+  <p id="hint"></p>
+  <textarea id="brief" rows="3" maxlength="4096" aria-label="Описание задачи" hidden></textarea>
+  <button id="sample">Вставить пример</button>
+  <select id="style" aria-label="Стиль текста" hidden>
+    <option>Дружелюбный</option><option>Деловой</option><option>Нейтральный</option><option>Разговорный</option><option>Экспертный</option>
+  </select>
+  <textarea id="instruction" rows="3" maxlength="2000" aria-label="Своя инструкция" placeholder="Например, разбей текст на три пункта, убери эмодзи и закончи вопросом." hidden></textarea>
+  <button id="correct" disabled>Исправить ошибки</button>
+<div id="review" hidden>
+  <p id="aiStatus" role="status"></p>
+  <div id="suggestion"></div>
+  <button id="apply" hidden>Применить</button><button id="dismiss">Закрыть</button>
+</div>
+</div>
+</section>
+<select id="chatid" aria-label="Чат для отправки" disabled></select>
+<div id="actions"><button id="action" disabled>Посмотреть пост</button><button id="publish" disabled>Отправить пост</button></div>
+<p id="status" role="status"></p>
+</main>
+<script>
+const byId = id => document.getElementById(id)
+const draft = byId('draft')
+const action = byId('action')
+const publish = byId('publish')
+const chatid = byId('chatid')
+const statusLine = byId('status')
+const sample = byId('sample')
+const bridge = window.ChatPage
+let preview = false
+let canSend = false
+let chats = []
+let locked = false
+let canCorrect = false
+let checking = false
+let revision = 0
+const correct = byId('correct')
+const review = byId('review')
+const suggestion = byId('suggestion')
+const apply = byId('apply')
+const modes = [...document.querySelectorAll('[data-agent]')]
+const instruction = byId('instruction')
+const style = byId('style')
+const toggle = byId('toggle')
+const brief = byId('brief')
+const hint = byId('hint')
+let selected = modes[0]
+let expanded = false
+toggle.onclick = () => { expanded = !expanded; render() }
+for (const button of modes) {
+  button.setAttribute('aria-description',button.dataset.hint)
+  button.onmouseenter = button.onfocus = () => { hint.textContent = button.dataset.hint }
+  button.onmouseleave = button.onblur = () => { hint.textContent = selected.dataset.hint }
+}
+function sourceText() {
+  return !brief.hidden && brief.value.trim() ? brief.value : draft.value
+}
+let previous = null
+for (const button of modes) button.onclick = () => {
+  selected = button
+  clearReview()
+  render()
+  if (button.dataset.agent === 'custom') instruction.focus()
+  else if (!brief.hidden) brief.focus()
+  else if (!draft.value) draft.focus()
+}
+brief.oninput = instruction.oninput = style.onchange = () => { clearReview(); render() }
+byId('undo').onclick = () => {
+  if (previous === null || locked) return
+  draft.value = previous
+  previous = null
+  clearReview()
+  render()
+}
+function clearReview() {
+  revision++
+  review.hidden = true
+  suggestion.textContent = ''
+  apply.hidden = true
+}
+byId('dismiss').onclick = clearReview
+correct.onclick = async () => {
+  if (correct.disabled || !canCorrect || preview) return
+  clearReview()
+  const current = revision
+  checking = true
+  review.hidden = false
+  byId('aiStatus').textContent = 'Помощник готовит вариант…'
+  render()
+  try {
+    const agent = selected.dataset.agent
+    const result = await request('/api/ai/correct', {agent, text:sourceText(),
+      style:agent === 'style' ? style.value : undefined,
+      instruction:agent === 'custom' ? instruction.value.trim() : undefined})
+    if (current !== revision) return
+    if (result.text === draft.value) {
+      byId('aiStatus').textContent = 'Помощник не предложил изменений.'
+    } else {
+      byId('aiStatus').textContent = 'Вариант ИИ · Проверьте перед заменой'
+      suggestion.textContent = result.text
+      apply.hidden = false
+    }
+  } catch (error) {
+    if (current === revision) byId('aiStatus').textContent = error.message || 'Ошибка сети'
+  } finally {
+    checking = false
+    render()
+  }
+}
+apply.onclick = () => {
+  if (locked || apply.hidden || preview) return
+  previous = draft.value
+  draft.value = suggestion.textContent
+  clearReview()
+  render()
+  draft.focus()
+}
+
+async function request(path, options = {}) {
+  const response = await fetch(path, {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({launch:window.demo ? undefined : bridge.initData, text:path === '/session' ? undefined : draft.value,...options,
+      chat_id:path === '/publish' ? Number(chatid.value) : undefined})
+  })
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}))
+    throw new Error(result.reason || 'HTTP ' + response.status)
+  }
+  return response.json()
+}
+function render() {
+  byId('edit').setAttribute('aria-pressed',String(!preview))
+  byId('view').setAttribute('aria-pressed',String(preview))
+  draft.hidden = preview
+  document.querySelector('article').hidden = !preview
+  byId('copy').textContent = draft.value || 'Здесь появится текст поста'
+  byId('count').textContent = draft.value.length + ' / 4096'
+  const agent = selected.dataset.agent
+  toggle.hidden = !canCorrect || preview
+  toggle.setAttribute('aria-expanded',String(expanded && !preview))
+  byId('assistant').hidden = toggle.hidden || !expanded
+  if (window.demo) statusLine.hidden = byId('assistant').hidden
+  hint.textContent = selected.dataset.hint
+  brief.hidden = agent !== 'writer' && agent !== 'ideas'
+  brief.placeholder = agent === 'ideas' ? 'О чём ваш канал? Кто его читает?' : 'О чём написать пост? Укажите аудиторию, факты и пожелания.'
+  sample.hidden = Boolean(draft.value) || !brief.hidden
+  byId('undo').hidden = previous === null || preview || locked
+  for (const button of modes) button.setAttribute('aria-pressed', String(button === selected))
+  instruction.hidden = agent !== 'custom'
+  style.hidden = agent !== 'style'
+  correct.textContent = checking ? 'Подготовка…' : agent === 'custom' ? 'Выполнить инструкцию' : selected.textContent
+  correct.disabled = checking || locked || !sourceText().trim() || (agent === 'custom' && !instruction.value.trim())
+  action.disabled = locked || !draft.value.trim()
+  chatid.disabled = !chats.length
+  publish.disabled = locked || !chats.length || !draft.value.trim()
+  if (!locked) publish.textContent = 'Отправить пост'
+  action.textContent = !preview ? 'Посмотреть пост' : canSend ? 'Отправить в личный чат с ботом' : 'Вернуться к тексту'
+}
+draft.oninput = () => { previous = null; clearReview(); render() }
+sample.onclick = () => {
+  clearReview()
+  draft.value = '📚 Книжный клуб возвращается!\n\nВ пятницу в 19:00 встречаемся в библиотеке. Приносите книгу, которую хочется обсудить.'
+  render()
+}
+byId('edit').onclick = () => { preview=false; render(); draft.focus() }
+byId('view').onclick = () => { clearReview(); preview=true; render() }
+action.onclick = async () => {
+  if (locked) return
+  if (!preview || !canSend) {
+    clearReview()
+    preview = !preview
+    render()
+    return
+  }
+  locked = true
+  byId('edit').disabled = true
+  action.disabled = true
+  action.textContent = 'Отправляем…'
+  try {
+    await request('/send')
+    action.textContent = 'Отправлено'
+    statusLine.textContent = 'Проверьте личный чат с ботом.'
+  } catch {
+    action.textContent = 'Результат неизвестен'
+    statusLine.textContent = 'Проверьте чат перед повторным запуском.'
+  }
+  byId('view').disabled = true
+}
+publish.onclick = async () => {
+  if (locked || publish.disabled) return
+  clearReview()
+  locked = true
+  publish.disabled = true
+  publish.textContent = 'Отправляем…'
+  try {
+    await request('/publish')
+    locked = false
+    render()
+    publish.textContent = 'Отправлено'
+    const title = chatid.selectedOptions[0]?.textContent || chatid.value
+    statusLine.textContent = 'Пост отправлен. Проверьте чат «' + title + '» в WB Chat.'
+  } catch (error) {
+    locked = false
+    render()
+    statusLine.textContent = (error.message || 'Ошибка сети') + '. Проверьте чат и доступ бота к нему.'
+  }
+}
+async function start() {
+  let name = 'Автор'
+  if (window.demo || location.protocol === 'file:') {
+    document.body.classList.add('local')
+    canCorrect = window.demoAI === true
+    statusLine.textContent = canCorrect
+      ? 'При запуске помощника текст и выбранные настройки отправятся в сервис ИИ.'
+      : 'Текст остаётся на этом устройстве. Отправка доступна в WB Chat.'
+  } else {
+    try {
+      if (!bridge) throw new Error('ChatPage отсутствует')
+      bridge.ready()
+      if (!bridge.initData) throw new Error('Нет данных запуска initData')
+      const session = await request('/session')
+      name = session.name || name
+      canSend = session.canSend
+      canCorrect = session.canCorrect
+      chats = session.chats || []
+      chatid.replaceChildren(...chats.map(c => new Option(c.title, c.id)))
+      byId('mode').textContent = 'WB Chat'
+      statusLine.textContent = canSend ? 'Отправить можно один раз за запуск.'
+        : chats.length ? 'Пост можно отправить в выбранный чат.'
+        : 'Добавьте бота в группу и напишите в ней — чат появится в списке.'
+      byId('destination').textContent = canSend ? name + ' · Личный чат с ботом'
+        : chats.length ? 'Отправка в выбранный чат' : 'Чатов для отправки пока нет'
+    } catch (error) {
+      byId('mode').textContent = 'Вход не подтверждён'
+      statusLine.textContent = error.message + '. Откройте Студию заново через WB Chat.'
+    }
+  }
+  byId('name').textContent = name
+  byId('avatar').textContent = Array.from(name)[0]
+  render()
+}
+start()
+</script>
+</html>

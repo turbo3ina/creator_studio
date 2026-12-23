@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Switch } from "bits-ui";
   import BottomSheet from "../../shared/ui/BottomSheet.svelte";
+  import SchedulePicker from "./SchedulePicker.svelte";
   import type {
     PostButton,
     PostOptions,
@@ -80,14 +81,7 @@
         </Switch.Root>
       </div>
       {#if later}
-        <label
-          >Местное время · {Intl.DateTimeFormat().resolvedOptions().timeZone}
-          <input
-            aria-label="Дата и время"
-            type="datetime-local"
-            bind:value={when}
-          />
-        </label>
+        <SchedulePicker bind:when />
       {/if}
       <div class="switch-row">
         <label class="sw-meta" for="pub-silent">
@@ -179,17 +173,6 @@
     padding: 12px;
     margin-bottom: 8px;
   }
-  input[type="datetime-local"] {
-    display: block;
-    width: 100%;
-    margin: 6px 0;
-    padding: 10px;
-    border: 1px solid var(--wb-sep);
-    border-radius: 10px;
-    color: inherit;
-    background: var(--wb-bg);
-  }
-
   .switch-list {
     display: flex;
     flex-direction: column;

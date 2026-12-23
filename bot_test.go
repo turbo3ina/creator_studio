@@ -122,13 +122,13 @@ func TestBotEvents(t *testing.T) {
 	if msg["text"] != welcomeText || !strings.Contains(string(markup), "https://example.org") {
 		t.Fatal("button")
 	}
-	if len(store.UserChats(42)) != 2 || len(store.UserChats(7)) != 1 {
+	if !store.activeChannel(-2) || len(store.userGroups(42)) != 1 || len(store.userGroups(7)) != 1 {
 		t.Fatal("membership")
 	}
 	b.handle(ctx, store, "", update{UserChange: &change{Chat: wbChat{ID: -1}, New: member{Status: "left", User: wbUser{ID: 7}}}})
 	b.handle(ctx, store, "", update{BotChange: &change{Chat: wbChat{ID: -2}, New: member{Status: "kicked"}}})
 	b.handle(ctx, store, "", update{UserChange: &change{Chat: wbChat{ID: -1}, New: member{Status: "member", User: wbUser{ID: 9, IsBot: true}}}})
-	if len(store.UserChats(42)) != 1 || len(store.UserChats(7)) != 0 || len(store.UserChats(9)) != 0 {
+	if store.activeChannel(-2) || len(store.userGroups(42)) != 1 || len(store.userGroups(7)) != 0 || len(store.userGroups(9)) != 0 {
 		t.Fatal("removal or bot membership")
 	}
 }
@@ -158,7 +158,7 @@ func TestPollConflictKeepsHTTP(t *testing.T) {
 	}
 	s.ScriptError("getUpdates", 409, "conflict")
 	a.runBotPolling(context.Background(), "https://example.org")
-	if code, body := get(t, ts.URL+"/health"); code != 200 || !strings.Contains(body, `"polling":false`) || !strings.Contains(body, `"demo":false`) {
+	if code, body := get(t, ts.URL+"/health"); code != 200 || !strings.Contains(body, `"polling":false`) {
 		t.Fatal(code, body)
 	}
 	if code, _ := postJSON(t, ts.URL+"/session", `{}`); code != 401 {

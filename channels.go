@@ -42,16 +42,6 @@ func (s *ChatStore) channelIDs() []int64 {
 	return ids
 }
 
-func (s *ChatStore) userGroups(uid int64) []ChatInfo {
-	groups := []ChatInfo{}
-	for _, chat := range s.UserChats(uid) {
-		if chat.Type == "supergroup" {
-			groups = append(groups, chat)
-		}
-	}
-	return groups
-}
-
 // A channel post may have no personal author. Check both identities live.
 func (b *botClient) channelAccess(ctx context.Context, id, uid int64) (bool, error) {
 	if b.id == 0 || uid == b.id {

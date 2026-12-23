@@ -16,6 +16,7 @@ var errChannelWrite = errors.New("не удалось сохранить изм�
 type channelDB struct {
 	pool  *pgxpool.Pool
 	botID int64
+	saved map[int64]bool // Owned by the single poller. Configured IDs may not be saved yet.
 }
 
 // Call before starting the poller or HTTP server. Never log driver errors:
@@ -55,10 +56,12 @@ func (s *ChatStore) connectChannels(ctx context.Context, dsn string, botID int64
 		var ids []int64
 		ids, err = pgx.CollectRows(rows, pgx.RowTo[int64])
 		if err == nil {
+			saved := make(map[int64]bool, len(ids))
 			for _, id := range ids {
+				saved[id] = true
 				s.ActivateChat(id, "", "channel")
 			}
-			s.db = &channelDB{pool, botID}
+			s.db = &channelDB{pool, botID, saved}
 			return nil
 		}
 	}
@@ -69,7 +72,7 @@ func (s *ChatStore) connectChannels(ctx context.Context, dsn string, botID int64
 // Save before changing visible state. Replaying a failed update is safe
 // even if PostgreSQL committed the change just before a disconnection.
 func (s *ChatStore) applyChat(ctx context.Context, chat wbChat, active bool) error {
-	if s.db != nil && (chat.Type == "channel" || (chat.Type == "" && s.activeChannel(chat.ID))) {
+	if s.db != nil && (!active || !s.db.saved[chat.ID]) && (chat.Type == "channel" || (chat.Type == "" && s.activeChannel(chat.ID))) {
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
 		query := "DELETE FROM studio_channels WHERE bot_id=$1 AND channel_id=$2"
@@ -78,6 +81,11 @@ func (s *ChatStore) applyChat(ctx context.Context, chat wbChat, active bool) err
 		}
 		if _, err := s.db.pool.Exec(ctx, query, s.db.botID, chat.ID); err != nil {
 			return errChannelWrite
+		}
+		if active {
+			s.db.saved[chat.ID] = true
+		} else {
+			delete(s.db.saved, chat.ID)
 		}
 	}
 	if active {

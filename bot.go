@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-const welcomeText = "Напишите пробный пост в Студии."
+const welcomeText = "Откройте Студию автора, чтобы подготовить и опубликовать пост."
 
 type change struct {
 	Chat wbChat

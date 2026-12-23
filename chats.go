@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"sort"
 	"sync"
 )
 
@@ -74,6 +73,9 @@ func (s *ChatStore) AddMember(chatID, userID int64) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if ch := s.chats[chatID]; ch == nil || ch.typ != "supergroup" {
+		return
+	}
 	if s.users[userID] == nil {
 		s.users[userID] = map[int64]struct{}{}
 	}
@@ -90,27 +92,28 @@ func (s *ChatStore) RemoveMember(chatID, userID int64) {
 	delete(s.users[userID], chatID)
 }
 
-// UserChats lists the active chats the user takes part in, sorted by title.
-// A chat without a remembered title is shown as «Группа <id>». The result is
-// never nil, so the JSON answer carries [] rather than null.
-func (s *ChatStore) UserChats(userID int64) []ChatInfo {
+func (s *ChatStore) hasGroup(userID, id int64) bool {
 	s.mu.RLock()
-	ids := make([]int64, 0, len(s.users[userID]))
+	defer s.mu.RUnlock()
+	ch := s.chats[id]
+	_, member := s.users[userID][id]
+	return member && ch != nil && ch.active && ch.typ == "supergroup"
+}
+
+func (s *ChatStore) userGroups(userID int64) []ChatInfo {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	groups := make([]ChatInfo, 0, len(s.users[userID]))
 	for id := range s.users[userID] {
-		if st := s.chats[id]; st != nil && st.active {
-			ids = append(ids, id)
-		}
-	}
-	infos := make([]ChatInfo, 0, len(ids))
-	for _, id := range ids {
 		st := s.chats[id]
+		if st == nil || !st.active || st.typ != "supergroup" {
+			continue
+		}
 		title := st.title
 		if title == "" {
 			title = fmt.Sprintf("Группа %d", id)
 		}
-		infos = append(infos, ChatInfo{ID: id, Title: title, Type: st.typ})
+		groups = append(groups, ChatInfo{ID: id, Title: title, Type: st.typ})
 	}
-	s.mu.RUnlock()
-	sort.Slice(infos, func(i, j int) bool { return infos[i].Title < infos[j].Title })
-	return infos
+	return groups
 }

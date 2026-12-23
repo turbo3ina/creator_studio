@@ -89,22 +89,17 @@ func TestUtf16Len(t *testing.T) {
 	}
 }
 
-// TestSessionEndpoint returns the name, the one-time-send flag and the chat
-// list of the verified user.
 func TestSessionEndpoint(t *testing.T) {
-	url, svc, store := newTestAPI(t)
-	store.ActivateChat(-500, "Книжный клуб", "supergroup")
-	store.AddMember(-500, 42)
-
+	url, svc, _ := newTestAPI(t)
 	scriptLaunch(svc, 42, "Алиса", true, "8125")
 	status, body := postJSON(t, url+"/session", `{"launch":"data"}`)
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", status, body)
 	}
 	var got struct {
-		Name    string     `json:"name"`
-		CanSend bool       `json:"canSend"`
-		Chats   []ChatInfo `json:"chats"`
+		Name    string          `json:"name"`
+		CanSend bool            `json:"canSend"`
+		Chats   json.RawMessage `json:"chats"`
 	}
 	if err := json.Unmarshal([]byte(body), &got); err != nil {
 		t.Fatalf("decode %s: %v", body, err)
@@ -112,8 +107,8 @@ func TestSessionEndpoint(t *testing.T) {
 	if got.Name != "Алиса" || !got.CanSend {
 		t.Errorf("name = %q canSend = %v, want Алиса/true", got.Name, got.CanSend)
 	}
-	if len(got.Chats) != 1 || got.Chats[0].Title != "Книжный клуб" {
-		t.Errorf("chats = %+v, want the Книжный клуб chat", got.Chats)
+	if got.Chats != nil {
+		t.Fatal("destinations should come from /chats only")
 	}
 }
 

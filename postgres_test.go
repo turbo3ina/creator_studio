@@ -53,6 +53,9 @@ func TestPostgresChannelRestart(t *testing.T) {
 		}
 	}
 	s.db.pool.Close()
+	if err := event(s, post); err != nil {
+		t.Fatal("duplicate discovery accessed database")
+	}
 	if err := event(s, removed); !errors.Is(err, errChannelWrite) || !s.activeChannel(-700) {
 		t.Fatal("failed write changed local state")
 	}

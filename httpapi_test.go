@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -23,82 +24,44 @@ func get(t *testing.T, url string) (int, string) {
 	return resp.StatusCode, string(data)
 }
 
-// TestHealthReportsMode: /health names the mode the service runs in.
-func TestHealthReportsMode(t *testing.T) {
-	for _, demo := range []bool{true, false} {
-		ts := httptest.NewServer(newMux(&api{demo: demo, store: NewChatStore()}))
+func TestHealthReportsPolling(t *testing.T) {
+	a := &api{}
+	ts := httptest.NewServer(newMux(a))
+	defer ts.Close()
+	for _, enabled := range []bool{true, false} {
+		a.polling.Store(enabled)
 		status, body := get(t, ts.URL+"/health")
-		ts.Close()
-		if status != http.StatusOK {
-			t.Fatalf("status = %d, body = %s", status, body)
+		var health struct {
+			OK      bool
+			Polling *bool
 		}
-		want := `"demo":true`
-		if !demo {
-			want = `"demo":false`
-		}
-		if !strings.Contains(body, `"ok":true`) || !strings.Contains(body, want) {
-			t.Errorf("body = %s, want ok:true and %s", body, want)
+		if status != 200 || json.Unmarshal([]byte(body), &health) != nil || !health.OK || health.Polling == nil || *health.Polling != enabled {
+			t.Fatal(status, body)
 		}
 	}
 }
 
-// TestIndexDemoInjectsFlag: the demo page carries the demo flag the page
-// scripts read.
-func TestIndexDemoInjectsFlag(t *testing.T) {
-	ts := httptest.NewServer(newMux(&api{demo: true, store: NewChatStore()}))
+func TestIndexLoadsBridgeAndPicker(t *testing.T) {
+	ts := httptest.NewServer(newMux(&api{}))
 	defer ts.Close()
 	status, body := get(t, ts.URL+"/")
-	if status != http.StatusOK {
-		t.Fatalf("status = %d", status)
-	}
-	if !strings.Contains(body, "window.demo=true") {
-		t.Error("the demo page does not carry the demo flag")
-	}
-	if strings.Contains(body, `src="/chat-page.js"`) {
-		t.Fatal("public demo loads WB bridge")
-	}
-	if !strings.Contains(body, `id="chatid"`) {
-		t.Error("the page lost the chat selector")
-	}
-}
-
-// TestIndexLiveKeepsBridge: the live page loads the bridge script.
-func TestIndexLiveKeepsBridge(t *testing.T) {
-	ts := httptest.NewServer(newMux(&api{demo: false, store: NewChatStore()}))
-	defer ts.Close()
-	_, body := get(t, ts.URL+"/")
-	if !strings.Contains(body, `src="/chat-page.js"`) {
-		t.Error("the live page does not load the bridge script")
-	}
-	if strings.Contains(body, "window.demo=true") {
-		t.Error("the live page must not carry the demo flag")
+	if status != 200 || !strings.Contains(body, `src="/chat-page.js"`) || !strings.Contains(body, `aria-controls="destinations"`) {
+		t.Fatal("missing bridge or destination picker")
 	}
 }
 
 // TestUnknownPathIs404.
 func TestUnknownPathIs404(t *testing.T) {
-	ts := httptest.NewServer(newMux(&api{demo: true, store: NewChatStore()}))
+	ts := httptest.NewServer(newMux(&api{store: NewChatStore()}))
 	defer ts.Close()
 	if status, _ := get(t, ts.URL+"/nope"); status != http.StatusNotFound {
 		t.Errorf("status = %d, want 404", status)
 	}
 }
 
-// TestDemoAPIIsForbidden: without a token every mini app API request is
-// refused, whatever the body carries.
-func TestDemoAPIIsForbidden(t *testing.T) {
-	ts := httptest.NewServer(newMux(&api{demo: true, store: NewChatStore()}))
-	defer ts.Close()
-	for _, path := range []string{"/session", "/chats", "/send", "/publish", "/api/ai/correct"} {
-		if status, _ := postJSON(t, ts.URL+path, `{"launch":"data"}`); status != http.StatusForbidden {
-			t.Errorf("POST %s in demo: status = %d, want 403", path, status)
-		}
-	}
-}
-
 // TestOversizedBodyIs413: past the 32 КиБ limit the body is not read.
 func TestOversizedBodyIs413(t *testing.T) {
-	ts := httptest.NewServer(newMux(&api{demo: true, store: NewChatStore()}))
+	ts := httptest.NewServer(newMux(&api{store: NewChatStore()}))
 	defer ts.Close()
 	big := `{"launch":"` + strings.Repeat("a", maxBodyBytes) + `"}`
 	if status, _ := postJSON(t, ts.URL+"/session", big); status != http.StatusRequestEntityTooLarge {
@@ -108,7 +71,7 @@ func TestOversizedBodyIs413(t *testing.T) {
 
 // TestBrokenJSONIs400.
 func TestBrokenJSONIs400(t *testing.T) {
-	ts := httptest.NewServer(newMux(&api{demo: true, store: NewChatStore()}))
+	ts := httptest.NewServer(newMux(&api{store: NewChatStore()}))
 	defer ts.Close()
 	if status, _ := postJSON(t, ts.URL+"/session", `{launch`); status != http.StatusBadRequest {
 		t.Errorf("status = %d, want 400", status)

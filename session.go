@@ -33,12 +33,8 @@ type api struct {
 	ai *aiConfig
 	// polling distinguishes the live HTTP server from the event poller.
 	polling atomic.Bool
-	// demo is true without WBCHAT_BOT_TOKEN: the pages serve, every API
-	// request answers 403.
-	demo bool
-	// bot is nil in demo mode.
-	bot   *botClient
-	store *ChatStore
+	bot     *botClient
+	store   *ChatStore
 }
 
 // decode requires launch data before any WB Chat operation.
@@ -51,10 +47,6 @@ func (a *api) decode(w http.ResponseWriter, r *http.Request) (webRequest, bool) 
 	var req webRequest
 	if err := json.Unmarshal(body, &req); err != nil {
 		writeJSON(w, http.StatusBadRequest, struct{}{})
-		return webRequest{}, false
-	}
-	if a.demo {
-		writeJSON(w, http.StatusForbidden, struct{}{})
 		return webRequest{}, false
 	}
 	if req.Launch == "" {
@@ -110,7 +102,7 @@ func wbReason(err error) string {
 	return "Ошибка сети"
 }
 
-// session tells the page who launched it and which chats it may publish to.
+// session reports the verified identity and available editor actions.
 func (a *api) session(w http.ResponseWriter, r *http.Request) {
 	_, data, ok := a.authorizedRequest(w, r)
 	if !ok {
@@ -120,7 +112,6 @@ func (a *api) session(w http.ResponseWriter, r *http.Request) {
 		"name":       data.User.FirstName,
 		"canSend":    canSendOnce(data),
 		"canCorrect": a.ai != nil,
-		"chats":      a.store.userGroups(data.User.ID),
 	})
 }
 
@@ -151,7 +142,7 @@ func (a *api) send(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnprocessableEntity, struct{}{})
 		return
 	}
-	if err := a.bot.call(r.Context(), "answerWebAppQuery", params{"web_app_query_id": data.QueryID, "result": params{"type": "article", "id": "studio", "title": "Пробный пост", "input_message_content": params{"message_text": req.Text}}}, nil); err != nil {
+	if err := a.bot.call(r.Context(), "answerWebAppQuery", params{"web_app_query_id": data.QueryID, "result": params{"type": "article", "id": "studio", "title": "Публикация", "input_message_content": params{"message_text": req.Text}}}, nil); err != nil {
 		slog.Error("answerWebAppQuery", "err", err)
 		writeJSON(w, http.StatusBadGateway, map[string]string{"reason": wbReason(err)})
 		return
@@ -174,14 +165,7 @@ func (a *api) publish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	channel := a.store.activeChannel(req.ChatID)
-	known := channel
-	for _, ch := range a.store.userGroups(data.User.ID) {
-		if ch.ID == req.ChatID {
-			known = true
-			break
-		}
-	}
-	if !known {
+	if !channel && !a.store.hasGroup(data.User.ID, req.ChatID) {
 		writeJSON(w, 403, params{"reason": "Чат недоступен для публикации"})
 		return
 	}

@@ -19,21 +19,25 @@ svg{width:18px;height:18px;flex-shrink:0}
 .mark{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:linear-gradient(140deg,#ee16a9,#6821ce);color:white}
 .destination{margin:14px 0 6px;display:flex;align-items:center;gap:8px}
 .picker,#refresh{background:var(--page);border:1px solid var(--edge);border-radius:12px;color:var(--label)}
-.picker{flex:1;min-width:0;display:flex;align-items:center;gap:9px;padding:0 12px}
-.picker select{color:var(--ink);text-overflow:ellipsis;font-size:15px}
-#refresh{width:46px;min-height:46px}
+.picker{flex:1;justify-content:flex-start;gap:10px;padding:0 13px;min-height:48px;font-size:15px}
+.picker[aria-expanded=true]{border-color:var(--brand);box-shadow:0 0 0 3px var(--chosen);background:var(--paper)}
+.picker[aria-expanded=true] .chevron{transform:rotate(180deg)}
+.picker svg{width:20px;height:20px}
+#destinationName{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+#refresh{width:48px;height:48px}
+#refresh[aria-busy=true] svg{animation:spin .85s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 #channelHint{color:var(--quiet);font-size:12px;overflow-wrap:anywhere}
 #channelHint:empty{display:none}
 #recipient{overflow-wrap:anywhere;font-weight:600}
 #confirmPost .primary{min-width:132px}
 small,.hint{color:var(--quiet);font-size:13px}
-select{flex:1;min-height:44px;font-weight:550}
 option{background:var(--paper)}
 .nav{display:flex;border-bottom:1px solid var(--edge);gap:22px}
 .nav button{color:var(--quiet);border-bottom:2px solid transparent;border-radius:0}
 .nav [aria-pressed=true]{color:var(--label);border-color:var(--brand)}
 .draft,.post{flex:1 1 180px;min-height:160px;width:100%;font-size:16px;line-height:1.58;resize:none;padding:18px 0;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere}
-.tools{border-top:1px solid var(--edge);margin-bottom:10px;padding-top:5px}
+.tools{flex-wrap:wrap;border-top:1px solid var(--edge);margin-bottom:10px;padding-top:5px}
 .trigger,.undo{color:var(--label);font-size:13px}
 .primary{width:100%;background:var(--brand);color:light-dark(white,#16151b);height:47px;font-size:15px;font-weight:600}
 .drawer{background:var(--paper);width:100%;border-radius:22px 22px 0 0;padding:0 16px 16px;box-shadow:0 -6px 26px #27134312;padding-bottom:max(16px,env(safe-area-inset-bottom));}
@@ -61,7 +65,7 @@ option{background:var(--paper)}
 #confirmPost form button{flex:1}
 .back{color:var(--label)}
 .note{font-size:12px;color:var(--quiet);text-align:center;margin:10px 0 0}
-@media(max-width:365px){.drawer{padding-inline:10px}.switcher button{font-size:12px}.picks button{font-size:12.5px;gap:5px;padding:0 6px}.workspace{padding-inline:12px}.tools{flex-wrap:wrap}}
+@media(max-width:365px){.drawer{padding-inline:10px}.switcher button{font-size:12px}.picks button{font-size:12.5px;gap:5px;padding:0 6px}.workspace{padding-inline:12px}}
 
 body{margin:0;background:light-dark(#f5f4f8,#16151b)}
 body:has(dialog[open]){overflow:hidden}
@@ -74,19 +78,44 @@ dialog{position:fixed;inset:auto 0 0;width:100%;max-width:640px;max-height:calc(
 dialog::backdrop{background:#20152f45}
 @keyframes rise{from{transform:translateY(100%)}to{transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){dialog{animation:none}}
-.tools{flex-wrap:wrap}
+
 .num{margin-left:auto}
 .author{font-weight:650;color:var(--label);margin-bottom:12px}
 .avatar{display:inline-grid;vertical-align:middle;margin-right:8px;border-radius:50%}
 .actions{display:flex;flex-direction:column;gap:8px}
 .actions button{min-height:46px;height:auto;padding:8px}
-#sample{color:var(--label)}
+
 #status:empty{display:none}
 
-select.tone{appearance:auto}
-.destination:has(select:disabled) svg:last-child:not(:first-child){display:none}
-.destination select:disabled{opacity:1;color:inherit;cursor:default}
-
+select.tone{appearance:auto;min-height:44px;font-weight:550}
+#destinations{padding:0;overflow:hidden;max-height:85vh;box-shadow:0 14px 44px #21112c20,0 2px 8px #21112c0a;max-height:85dvh}
+#destinations[open]{display:flex;flex-direction:column}
+.picker-head{padding:10px 16px 4px;flex:none}
+.picker-head h2{font-size:18px;margin:0}
+.picker-head button{width:44px;margin-right:-10px;color:var(--quiet)}
+.picker-search{display:flex;align-items:center;gap:9px;margin:6px 14px 4px;padding:0 12px;border-radius:12px;background:var(--page);color:var(--quiet);flex:none}
+.picker-search:focus-within{box-shadow:inset 0 0 0 2px var(--label)}
+#chatSearch{width:100%;min-width:0;min-height:44px;border:0;outline:0;background:none;color:var(--ink);font:inherit;font-size:16px}
+#chatSearch::placeholder{color:var(--quiet)}
+#destinationList{overflow-y:auto;overscroll-behavior:contain;padding:4px 8px max(10px,env(safe-area-inset-bottom))}
+#destinationList h3{margin:10px 12px 5px;color:var(--quiet);font-size:12px;font-weight:600}
+.choice{width:100%;gap:11px;min-height:52px;padding:8px 12px;justify-content:flex-start;text-align:left;font-size:15px;font-weight:500;overflow-wrap:anywhere}
+.initials{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;color:white;font-size:13px;font-weight:650;background:linear-gradient(145deg,hsl(var(--hue) 62% 55%),hsl(calc(var(--hue) + 24) 60% 38%))}
+#chatid .initials{width:30px;height:30px;font-size:12px}
+.choice[aria-pressed=true]{background:var(--chosen);color:var(--label);font-weight:650}
+.choice[aria-pressed=true]::after{content:"";flex:none;margin:0 4px 4px auto;width:13px;height:7px;border:solid currentColor;border-width:0 0 2px 2px;transform:rotate(-45deg)}
+.choice:focus-visible{outline-offset:-2px}
+#noMatches{text-align:center;color:var(--quiet);margin:20px 8px}
+@media(hover:hover){.choice[aria-pressed=false]:hover,#refresh:hover{background:var(--mist)}}
+@media(min-width:680px),(pointer:fine) and (min-height:450px){
+ #destinations{inset:var(--top) auto auto var(--left);width:var(--width);max-width:none;max-height:min(420px,calc(100dvh - var(--top) - 14px));margin:0;border:1px solid var(--edge);border-radius:16px;animation:openMenu .16s ease-out}
+ #destinations::backdrop{background:transparent}
+ .picker-head{display:none}
+ .picker-search{margin:12px 12px 0}
+ #destinationList{padding-bottom:8px}
+}
+@keyframes openMenu{from{opacity:0;transform:translateY(-5px)}}
+@media(prefers-reduced-motion:reduce){#destinations,#refresh[aria-busy=true] svg{animation:none}}
 #review button{flex:1}
 #aiStatus{margin-bottom:12px}
 #aiStatus:focus{outline:none}
@@ -101,12 +130,12 @@ select.tone{appearance:auto}
     <header class="word"><span class="mark"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l5-1L21 7l-4-4L5 15z M14 6l4 4"/></svg></span>Студия автора</header>
     <div id="target" hidden>
       <div class="destination">
-        <label class="picker" for="chatid">
+        <button class="picker" id="chatid" aria-haspopup="dialog" aria-expanded="false" aria-controls="destinations" disabled>
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 9h5l12-5v16L8 15H3zM8 9v6l2 6H6l-2-6"/></svg>
-          <select id="chatid" aria-label="Канал для публикации" disabled></select>
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 9l6 6 6-6"/></svg>
-        </label>
-        <button id="refresh" title="Обновить список" aria-label="Обновить список каналов" hidden>
+          <span id="destinationName">Выберите канал</span>
+          <svg class="chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <button id="refresh" title="Обновить список" aria-label="Обновить список каналов">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></svg>
         </button>
       </div>
@@ -126,6 +155,18 @@ select.tone{appearance:auto}
     </div>
     <div class="note" id="status" role="status"></div>
   </div>
+  <dialog id="destinations" aria-labelledby="pickerTitle">
+    <div class="picker-head row">
+      <h2 id="pickerTitle">Выберите канал или чат</h2>
+      <button id="closePicker" aria-label="Закрыть список"><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M6 18L18 6"/></svg></button>
+    </div>
+    <label class="picker-search" hidden>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <input id="chatSearch" type="search" autocomplete="off" aria-label="Поиск по названию" placeholder="Найти канал или группу">
+    </label>
+    <div id="destinationList"></div>
+    <p id="noMatches" role="status" hidden>Ничего не найдено</p>
+  </dialog>
   <dialog id="assistant" aria-labelledby="caption">
     <div class="drawer">
       <div class="grip">
@@ -157,7 +198,6 @@ select.tone{appearance:auto}
     <option>Дружелюбный</option><option>Деловой</option><option>Нейтральный</option><option>Разговорный</option><option>Экспертный</option>
         </select>
         <textarea class="prompt" id="instruction" rows="5" maxlength="2000" placeholder="Например, начни с вопроса, сохрани время встречи и убери эмодзи." hidden></textarea>
-        <button id="sample" hidden>Вставить пример в редактор</button>
         <button class="generate" id="correct" disabled><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3Z M19 2v6 M16 5h6"/></svg> <span id="verb"></span></button>
         <div class="note">Текст и настройки будут переданы сервису ИИ.</div>
       </div>
@@ -184,13 +224,17 @@ const action = byId('action')
 const publish = byId('publish')
 const chatid = byId('chatid')
 const statusLine = byId('status')
-const sample = byId('sample')
 const bridge = window.ChatPage
 let preview = false
 let canSend = false
 const refresh = byId('refresh')
 const channelHint = byId('channelHint')
-const localPreview = window.demo === true && typeof window.demoAI === 'boolean'
+const picker = byId('destinations')
+const list = byId('destinationList')
+const search = byId('chatSearch')
+const destinationName = byId('destinationName')
+const defaultIcon = chatid.firstElementChild
+let destinations = []
 let loadingChannels = false
 let pendingPost = null
 let locked = false
@@ -328,7 +372,7 @@ async function request(path, options = {}) {
   const response = await fetch(path, {
     method:'POST', headers:{'Content-Type':'application/json'},
     body:JSON.stringify({
-      launch:window.demo ? undefined : bridge.initData,
+      launch:bridge.initData,
       text:path === '/send' ? draft.value : undefined,
       ...options
     })
@@ -359,7 +403,6 @@ function render() {
   hint.textContent = selected.dataset.hint
   brief.hidden = agent !== 'writer' && agent !== 'ideas'
   brief.placeholder = agent === 'ideas' ? 'Тематика канала и интересы читателей' : 'Тема, аудитория и пожелания'
-  sample.hidden = Boolean(draft.value) || !brief.hidden
   byId('undo').hidden = previous === null || preview || locked
   instruction.hidden = agent !== 'custom'
   style.hidden = agent !== 'style'
@@ -374,19 +417,15 @@ function render() {
   const personal = canSend && chatid.value === 'personal'
   publish.hidden = byId('target').hidden || personal
   action.hidden = !personal
-  chatid.disabled = locked || loadingChannels || chatid.options.length < 2
+  chatid.disabled = locked || loadingChannels || !destinations.length
   refresh.disabled = locked || loadingChannels
+  refresh.setAttribute('aria-busy',String(loadingChannels))
   draft.readOnly = locked
   publish.disabled = locked || loadingChannels || personal || !chatid.value || !draft.value.trim()
   if (!locked) publish.textContent = 'Опубликовать'
   if (!locked) action.textContent = preview ? 'Отправить в личный чат с ботом' : 'Проверить пост'
 }
 draft.oninput = () => { if (!byId('target').hidden && chatid.value !== 'personal') statusLine.textContent = ''; previous = null; clearReview(); render() }
-sample.onclick = () => {
-  clearReview()
-  draft.value = '📚 Книжный клуб возвращается!\n\nВ пятницу в 19:00 встречаемся в библиотеке. Приносите книгу, которую хочется обсудить.'
-  render()
-}
 byId('edit').onclick = () => { preview=false; render(); draft.focus() }
 byId('view').onclick = () => { clearReview(); preview=true; render() }
 action.onclick = async () => {
@@ -414,12 +453,10 @@ action.onclick = async () => {
 publish.onclick = () => {
   if (publish.disabled) return
   const dialog = byId('confirmPost')
-  const title = chatid.selectedOptions[0].textContent
+  const title = destinationName.textContent
   pendingPost = {chat_id:Number(chatid.value),text:draft.value}
   byId('recipient').textContent = title
   byId('postText').textContent = pendingPost.text
-  byId('confirmTitle').textContent = localPreview ? 'Проверить без отправки?' : 'Опубликовать пост?'
-  dialog.querySelector('[value="send"]').textContent = localPreview ? 'Проверить' : 'Опубликовать'
   dialog.returnValue = ''
   dialog.showModal()
 }
@@ -427,10 +464,6 @@ byId('confirmPost').onclose = async e => {
   const post = pendingPost
   pendingPost = null
   if (!post || e.target.returnValue !== 'send' || locked || publish.disabled) return
-  if (localPreview) {
-    statusLine.textContent = 'Проверка завершена. Пост не отправлен в WB Chat.'
-    return
-  }
   locked = true
   render()
   publish.textContent = 'Публикуем…'
@@ -438,7 +471,7 @@ byId('confirmPost').onclose = async e => {
   try {
     await request('/publish',post)
     statusLine.textContent = 'Пост опубликован в «' + byId('recipient').textContent + '».'
-    chatid.value = ''
+    selectDestination(null)
   } catch (error) {
     statusLine.textContent = error.message + '. Проверьте канал перед повторной отправкой.'
   } finally {
@@ -446,27 +479,92 @@ byId('confirmPost').onclose = async e => {
     render()
   }
 }
-function setDestinations(chats,partial = false) {
-  const previousID = chatid.value
-  const placeholder = new Option('Выберите канал','')
-  chatid.replaceChildren(placeholder)
-  for (const [type,label] of [['channel','Каналы'],['supergroup','Группы']]) {
-    const list = document.createElement('optgroup')
-    list.label = label
-    for (const chat of chats.filter(c => c.type === type)) {
-      const duplicate = chats.some(c => c.id !== chat.id && c.title === chat.title)
-      list.append(new Option(duplicate ? chat.title + ' · ' + chat.id : chat.title,chat.id))
+function initials(chat) {
+  const badge = document.createElement('span')
+  badge.className = 'initials'
+  badge.setAttribute('aria-hidden','true')
+  const hues = [267,206,332,155,22,232]
+  badge.style.setProperty('--hue',chat.type === 'personal' ? 262 : hues[Math.abs(chat.id) % hues.length])
+  badge.textContent = chat.title.trim().split(/\s+/).slice(0,2).map(word => Array.from(word)[0]).join('').toUpperCase()
+  return badge
+}
+function selectDestination(chat) {
+  chatid.value = chat ? String(chat.id) : ''
+  destinationName.textContent = chat ? chat.title : 'Выберите канал'
+  chatid.firstElementChild.replaceWith(chat ? initials(chat) : defaultIcon)
+}
+function drawChoices() {
+  const query = search.value.trim().toLowerCase()
+  list.replaceChildren()
+  for (const [type,label] of [['channel','Каналы'],['supergroup','Группы'],['personal','Личное']]) {
+    const matches = destinations.filter(c => c.type === type && c.title.toLowerCase().includes(query))
+    if (!matches.length) continue
+    const heading = document.createElement('h3')
+    heading.textContent = label
+    list.append(heading)
+    for (const chat of matches) {
+      const button = document.createElement('button')
+      button.className = 'choice'
+      button.setAttribute('aria-pressed',String(String(chat.id) === chatid.value))
+      const name = document.createElement('span')
+      name.textContent = chat.title
+      button.append(initials(chat),name)
+      button.onclick = () => {
+        selectDestination(chat)
+        picker.close()
+        statusLine.textContent = chat.type === 'personal' ? 'В личный чат можно отправить один раз за запуск.' : ''
+        render()
+      }
+      list.append(button)
     }
-    if (list.children.length) chatid.append(list)
   }
-  if (canSend) chatid.add(new Option('Личный чат с ботом','personal'))
-  chatid.value = [...chatid.options].some(o => o.value === previousID) ? previousID : ''
-  channelHint.textContent = localPreview ? 'Тестовые каналы · без отправки в WB Chat'
-    : partial ? 'Не все права удалось проверить. Обновите список.'
-    : chats.some(c => c.type === 'channel') ? ''
-    : 'Нет доступных каналов. Дайте боту право публикации в канале и обновите список.'
-  byId('target').hidden = false
-  updateDestination()
+  byId('noMatches').hidden = !!list.childElementCount
+}
+function positionPicker() {
+  const rect = chatid.parentElement.getBoundingClientRect()
+  picker.style.setProperty('--top',rect.bottom + 8 + 'px')
+  picker.style.setProperty('--left',rect.left + 'px')
+  picker.style.setProperty('--width',rect.width + 'px')
+}
+chatid.onclick = () => {
+  search.value = ''
+  drawChoices()
+  positionPicker()
+  chatid.setAttribute('aria-expanded','true')
+  picker.showModal()
+  list.scrollTop = 0
+  const current = list.querySelector('[aria-pressed=true]') || list.querySelector('button')
+  current?.scrollIntoView({block:'nearest'})
+  if (!search.parentElement.hidden && matchMedia('(pointer:fine)').matches) search.focus()
+  else current?.focus()
+}
+window.addEventListener('resize', () => { if (picker.open) positionPicker() })
+byId('closePicker').onclick = () => picker.close()
+picker.onclose = () => chatid.setAttribute('aria-expanded','false')
+picker.onclick = e => { if (e.target === picker) picker.close() }
+search.oninput = drawChoices
+picker.onkeydown = e => {
+  if (e.isComposing) return
+  if (e.key === 'Enter' && e.target === search) {
+    e.preventDefault()
+    list.querySelector('button')?.click()
+    return
+  }
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+  e.preventDefault()
+  const choices = [...list.querySelectorAll('button')]
+  const i = choices.indexOf(e.target)
+  if (e.key === 'ArrowUp' && i === 0 && !search.parentElement.hidden) search.focus()
+  else if (e.key === 'ArrowUp') (choices[i-1] || choices.at(-1))?.focus()
+  else (choices[i+1] || choices[0])?.focus()
+}
+function setDestinations(chats) {
+  const counts = new Map()
+  for (const {title} of chats) counts.set(title, (counts.get(title) || 0) + 1)
+  destinations = chats.map(c => counts.get(c.title) > 1 ? {...c,title:c.title+' · '+c.id} : c)
+  if (canSend) destinations.push({id:'personal',type:'personal',title:'Личный чат с ботом'})
+  search.parentElement.hidden = chats.length <= 5
+  selectDestination(destinations.find(c => String(c.id) === chatid.value))
 }
 async function loadChannels() {
   if (locked || loadingChannels) return
@@ -475,44 +573,34 @@ async function loadChannels() {
   render()
   try {
     const result = await request('/chats')
-    setDestinations(result.chats,result.partial)
+    setDestinations(result.chats)
+    channelHint.textContent = result.partial ? 'Не все права удалось проверить. Обновите список.'
+      : result.chats.length ? '' : 'Нет доступных каналов. Проверьте права публикации у себя и бота, затем обновите список.'
   } catch {
+    if (!destinations.length) setDestinations([])
     channelHint.textContent = 'Не удалось загрузить каналы. Обновите список или заново откройте Студию.'
   } finally {
     loadingChannels = false
     render()
   }
 }
-function updateDestination() {
-  statusLine.textContent = chatid.value === 'personal' ? 'В личный чат можно отправить один раз за запуск.' : ''
-  render()
-}
 refresh.onclick = loadChannels
-chatid.onchange = updateDestination
 async function start() {
   let name = 'Автор'
-  if (window.demo || location.protocol === 'file:') {
-    canCorrect = window.demoAI === true
-    if (localPreview) setDestinations([
-      {id:-1,type:'channel',title:'Городские прогулки'},
-      {id:-2,type:'channel',title:'Новости команды'}
-    ])
-  } else {
-    statusLine.textContent = 'Подключение к WB Chat…'
-    try {
-      if (!bridge) throw new Error('ChatPage отсутствует')
-      bridge.ready()
-      if (!bridge.initData) throw new Error('Нет данных запуска initData')
-      const session = await request('/session')
-      name = session.name || name
-      canSend = session.canSend
-      canCorrect = session.canCorrect
-      refresh.hidden = false
-      setDestinations(session.chats || [])
-      loadChannels()
-    } catch (error) {
-      statusLine.textContent = error.message + '. Откройте Студию заново через WB Chat.'
-    }
+  statusLine.textContent = 'Подключение к WB Chat…'
+  try {
+    if (!bridge) throw new Error('ChatPage отсутствует')
+    bridge.ready()
+    if (!bridge.initData) throw new Error('Нет данных запуска initData')
+    const session = await request('/session')
+    name = session.name || name
+    canSend = session.canSend
+    canCorrect = session.canCorrect
+    byId('target').hidden = false
+    statusLine.textContent = ''
+    loadChannels()
+  } catch (error) {
+    statusLine.textContent = error.message + '. Откройте Студию заново через WB Chat.'
   }
   byId('name').textContent = name
   byId('avatar').textContent = Array.from(name)[0]

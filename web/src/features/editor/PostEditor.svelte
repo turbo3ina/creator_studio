@@ -21,6 +21,7 @@
   import EditorToolbar from "./ui/EditorToolbar.svelte";
   import LinkPopover from "./ui/LinkPopover.svelte";
   import MediaAttachments from "./ui/MediaAttachments.svelte";
+  import ScrollThumb from "./ui/ScrollThumb.svelte";
   import EditorFooter from "./ui/EditorFooter.svelte";
   import CtaButtonSheet from "./ui/CtaButtonSheet.svelte";
   import type {
@@ -293,7 +294,10 @@
     />
   {/if}
 
-  <div bind:this={editorEl} class="editor-host"></div>
+  <div class="editor-viewport">
+    <div bind:this={editorEl} class="editor-host" id="editor-content"></div>
+    <ScrollThumb target={editorEl} content={editor?.view.dom ?? null} />
+  </div>
 
   <MediaAttachments bind:images {button} {onDirty} />
 
@@ -379,6 +383,7 @@
   .editor-card {
     position: relative;
     flex: 1;
+    min-height: 0;
     min-width: 0;
     width: 100%;
     max-width: 100%;
@@ -394,15 +399,34 @@
     border-color: var(--wb-accent);
   }
 
-  .editor-host {
+  .editor-card > :global(:not(.editor-viewport)) {
+    flex-shrink: 0;
+  }
+
+  .editor-viewport {
+    position: relative;
     flex: 1;
+    min-height: 72px;
+  }
+
+  .editor-host {
+    position: absolute;
+    inset: 0;
     display: flex;
     flex-direction: column;
-    min-height: 220px;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-width: none;
+  }
+
+  .editor-host::-webkit-scrollbar {
+    display: none;
   }
 
   .editor-host :global(.ProseMirror) {
-    flex: 1;
+    flex: 1 0 auto;
+    min-height: 0;
+    height: auto;
   }
 
   .sr-input {

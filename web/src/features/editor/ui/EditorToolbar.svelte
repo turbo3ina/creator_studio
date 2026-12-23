@@ -151,7 +151,7 @@
 
   .toolbar {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 2px;
     width: 100%;
@@ -170,7 +170,7 @@
     width: 1px;
     height: 16px;
     background: var(--wb-sep);
-    margin: 0 4px;
+    margin: 0 2px;
     flex-shrink: 0;
   }
 
@@ -185,7 +185,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    flex-shrink: 0;
+    flex: 0 1 32px;
+    min-width: 22px;
     cursor: pointer;
     transition:
       background 0.12s,

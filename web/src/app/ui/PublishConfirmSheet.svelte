@@ -11,7 +11,6 @@
   let {
     open = $bindable(false),
     when = $bindable(""),
-    text = "",
     channel = null,
     imagesCount = 0,
     button = null,
@@ -26,7 +25,6 @@
   }: {
     open: boolean;
     when: string;
-    text: string;
     channel: StudioChannel | null;
     imagesCount: number;
     button: PostButton | null;
@@ -61,7 +59,6 @@
     ? `Получатель «${channel.title}»${summaryParts ? ` · ${summaryParts}` : ""}`
     : ""}
 >
-  {#if text}<div class="excerpt">{text}</div>{/if}
   {#if channel?.type === "personal"}
     <p>Только текст, один раз за запуск.</p>
   {:else}
@@ -164,16 +161,6 @@
 </BottomSheet>
 
 <style>
-  .excerpt {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    max-height: 17vh;
-    overflow: auto;
-    background: var(--wb-bg-sec);
-    border-radius: 12px;
-    padding: 12px;
-    margin-bottom: 8px;
-  }
   .switch-list {
     display: flex;
     flex-direction: column;

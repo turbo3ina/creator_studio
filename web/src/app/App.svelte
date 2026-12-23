@@ -38,7 +38,7 @@
   });
 </script>
 
-<div class="studio-shell">
+<div class="studio-shell" data-tab={studio.activeTab}>
   <ChannelSelector
     channels={studio.channels.items}
     selectedChannelId={studio.channels.selectedId}
@@ -171,7 +171,6 @@
   <PublishConfirmSheet
     bind:open={studio.publishSheetOpen}
     bind:when={studio.when}
-    text={studio.composer.text}
     channel={studio.channels.selected}
     imagesCount={studio.composer.images.length}
     button={studio.composer.button}
@@ -240,6 +239,7 @@
   .studio-workspace {
     flex: 1;
     min-width: 0;
+    min-height: 0;
     width: 100%;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -256,6 +256,11 @@
   }
 
   @media (max-width: 819px) {
+    .studio-shell[data-tab="editor"] {
+      height: 100dvh;
+      min-height: 0;
+    }
+
     .studio-workspace[data-mobile-tab="editor"] .pane-preview {
       display: none;
     }
@@ -265,16 +270,23 @@
   }
 
   @media (min-width: 820px) {
+    .studio-shell:not([data-tab="library"]) {
+      height: 100dvh;
+      min-height: 0;
+    }
     .studio-workspace {
       grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-      align-items: start;
-    }
-    .pane-editor {
-      min-height: 460px;
+      grid-template-rows: minmax(0, 1fr);
+      align-items: stretch;
     }
     .pane-preview {
-      position: sticky;
-      top: 12px;
+      overflow-y: auto;
+      overscroll-behavior-y: contain;
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--wb-text) 24%, transparent) transparent;
+    }
+    .pane-preview :global(.preview-frame) {
+      flex: 1 0 auto;
     }
   }
 

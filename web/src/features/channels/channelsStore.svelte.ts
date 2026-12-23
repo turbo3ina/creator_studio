@@ -28,8 +28,11 @@ export class ChannelsStore {
   }): void {
     this.bot = data.bot;
     this.user = data.user;
-    this.items = data.channels || [];
+    this.applyChannels(data.channels);
+  }
 
+  applyChannels(channels: StudioChannel[]): void {
+    this.items = channels || [];
     if (!this.items.some((c) => c.id === this.selectedId)) {
       this.selectedId = null;
     }

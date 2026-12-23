@@ -230,7 +230,7 @@
   .wheels::before { border-radius: 8px; background: color-mix(in srgb, var(--wb-text) 7%, var(--wb-surface)); }
   .wheel button { font-variant-numeric: tabular-nums; color: var(--wb-polish-muted); }
   .wheel button[aria-selected="true"] { color: var(--wb-text); font-weight: 600; }
-  .summary { border-radius: 0; background: transparent; border-top: 1px solid var(--wb-sep); margin-top: 8px; padding: 8px 0 0; color: var(--wb-text); gap: 4px; }
+  .summary { box-sizing: border-box; height: 66px; flex-shrink: 0; justify-content: center; border-radius: 0; background: transparent; border-top: 1px solid var(--wb-sep); margin-top: 8px; padding: 8px 0 0; color: var(--wb-text); gap: 4px; }
   .summary span { color: var(--wb-polish-muted); font-size: 12px; }
   .summary strong { font-size: 14px; font-weight: 600; }
   .summary.invalid { color: var(--wb-danger); background: transparent; }

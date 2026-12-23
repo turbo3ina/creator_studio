@@ -28,7 +28,6 @@ interface GoChatInfo {
 
 interface GoSessionResponse {
   name: string;
-  canSend: boolean;
   userId: number;
   botId: number;
   botUsername?: string;
@@ -102,7 +101,7 @@ export async function postGoJson<T>(
 }
 
 function mapGoChatsToChannels(chats: GoChatInfo[]): StudioChannel[] {
-  return (chats || []).map((chat) => ({
+  return (chats || []).filter(chat => chat.id !== 0 && ["channel", "group", "supergroup"].includes(chat.type)).map((chat) => ({
     id: chat.id,
     title: chat.title || `Чат ${chat.id}`,
     type: chat.type || "supergroup",
@@ -169,7 +168,6 @@ export async function libraryList(): Promise<LibraryItems> {
   return result;
 }
 
-let sentOnce = false;
 function onboardingKey() { return "studio_onboarding_v1_" + window.studioAccount; }
 function readLocalOnboarding(): OnboardingState {
   try { return parseOnboarding(localStorage.getItem(onboardingKey())); }
@@ -228,21 +226,23 @@ export function postPayload(p: PublishPostInput) {
 export async function consumeDraft(id?: string | null) {
   if (id) await httpApi.deleteDraft(id);
 }
+// Refresh only publication targets, without reloading or importing the library.
+export async function fetchPublishChannels(): Promise<{ channels: StudioChannel[]; partial: boolean }> {
+  const { chats, partial } = await postGoJson<{ chats: GoChatInfo[]; partial: boolean }>("/chats", {});
+  const channels = mapGoChatsToChannels(chats);
+  const titles = channels.map(c => c.title);
+  for (const c of channels)
+    if (titles.indexOf(c.title) !== titles.lastIndexOf(c.title)) c.title += " · " + c.id;
+  cachedChannels = channels;
+  return { channels, partial };
+}
+
 export const httpApi: StudioApiClient = {
   kind: "http",
 
   async bootstrap(): Promise<BootstrapResponse> {
-    const { chats, partial } = await postGoJson<{
-      chats: GoChatInfo[];
-      partial: boolean;
-    }>("/chats", {});
+    const { channels, partial } = await fetchPublishChannels();
     const botName = session.botName?.trim() || session.botUsername || "Бот";
-    if (session.canSend && !sentOnce)
-      chats.push({ id: 0, title: botName, type: "personal" });
-    const titles = chats.map((c) => c.title);
-    for (const c of chats)
-      if (c.type !== "personal" && titles.indexOf(c.title) !== titles.lastIndexOf(c.title))
-        c.title += " · " + c.id;
     const cpUser = getChatPage()?.initDataUnsafe?.user;
 
     cachedUser = {
@@ -250,7 +250,6 @@ export const httpApi: StudioApiClient = {
       first_name: session.name || cpUser?.first_name || "Автор",
       username: cpUser?.username,
     };
-    cachedChannels = mapGoChatsToChannels(chats);
 
     const local = usesLibraryDB() ? await libraryList() : null;
     const fallback = local ? null : loadLocalState();
@@ -266,7 +265,7 @@ export const httpApi: StudioApiClient = {
       },
       user: cachedUser,
       limits: { maxTextUtf16: MAX_TEXT_UTF16 },
-      channels: cachedChannels,
+      channels,
       drafts: local?.draft ?? fallback!.drafts,
       posts: local?.post ?? fallback!.posts,
       templates: local?.template,
@@ -315,37 +314,23 @@ export const httpApi: StudioApiClient = {
   async publishPost(
     params: PublishPostInput,
   ): Promise<{ ok: true; post: PublishedPost }> {
-    const personal = params.channelId === 0;
-    let messageId = 0;
-    if (personal) {
-      if (sentOnce) throw new Error("Сообщение уже отправлено");
-      await postGoJson("/send", {
-        text: params.text,
-        entities: params.entities,
-        requestKey: params.requestKey,
-      });
-      sentOnce = true;
-    } else {
-      const data = await postGoJson<{ messageId: number }>(
-        "/api/posts",
-        postPayload(params),
-      );
-      if (!data.messageId)
-        throw new Error("Нет подтверждения от WB Chat. Проверьте чат.");
-      messageId = data.messageId;
-    }
+    if (!cachedChannels.some(c => c.id === params.channelId && c.canPublish))
+      throw new Error("Выберите канал или группу.");
+    const data = await postGoJson<{ messageId: number }>(
+      "/api/posts",
+      postPayload(params),
+    );
+    if (!data.messageId)
+      throw new Error("Нет подтверждения от WB Chat. Проверьте чат.");
+    const messageId = data.messageId;
     const local = loadLocalState();
     const channel = cachedChannels.find((c) => c.id === params.channelId);
     const post: PublishedPost = {
       id: `go_p_${params.requestKey}`,
       messageId,
-      method: personal
-        ? "answerWebAppQuery"
-        : params.images.length > 1
-          ? "sendMediaGroup"
-          : params.images.length
-            ? "sendPhoto"
-            : "sendMessage",
+      method: params.images.length > 1
+        ? "sendMediaGroup"
+        : params.images.length ? "sendPhoto" : "sendMessage",
       mediaCount: params.images.length,
       channelId: params.channelId,
       channelTitle: channel?.title || `Чат ${params.channelId}`,

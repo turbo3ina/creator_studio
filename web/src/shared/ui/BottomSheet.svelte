@@ -6,6 +6,7 @@
   let {
     open = $bindable(false),
     polished = false,
+    lowerActions = false,
     title = "",
     subtitle = "",
     onClose,
@@ -14,6 +15,7 @@
   }: {
     open: boolean;
     polished?: boolean;
+    lowerActions?: boolean;
     title: string;
     subtitle?: string;
     onClose?: () => void;
@@ -34,7 +36,7 @@
 >
   <Drawer.Portal>
     <Drawer.Overlay class={["bs-overlay", polished && "polished-overlay"]} />
-    <Drawer.Content class={["bs-content", polished && "polished-ui"]}>
+    <Drawer.Content class={["bs-content", polished && "polished-ui", lowerActions && "lower-actions"]}>
       <div class="bs-handle-wrap">
         <Drawer.Handle class="bs-handle" />
       </div>
@@ -183,12 +185,19 @@
   }
 
   :global(.bs-content.polished-ui .bs-close) { width: 40px; height: 40px; background: transparent; border-radius: 8px; }
+  @media (any-hover: hover) {
+    :global(.bs-content.polished-ui:has(.cta-form) .bs-close:hover) { background: color-mix(in srgb, var(--wb-text) 8%, var(--wb-surface)); color: var(--wb-text); }
+  }
   :global(.bs-content.polished-ui .bs-title) { font-size: 16px; font-weight: 600; }
   :global(.bs-content.polished-ui .bs-sub) { font-size: 13px; color: var(--wb-polish-muted); }
   :global(.bs-content.polished-ui) .bs-head { padding: 4px 16px 12px; }
   :global(.bs-content.polished-ui) .bs-body { padding: 16px; gap: 12px; }
   :global(.bs-content.polished-ui) .bs-footer { padding: 12px 16px 16px; }
   :global(.bs-content.polished-ui) .bs-footer:empty, :global(.bs-content.polished-ui) .bs-footer:not(:has(*)) { display: none; }
+  /* Keep the actions closer to the safe bottom edge on these three sheets. */
+  :global(.bs-content.lower-actions) .bs-body { min-height: 0; padding-bottom: 8px; }
+  :global(.bs-content.lower-actions) .bs-body > :global(*) { flex-shrink: 0; }
+  :global(.bs-content.lower-actions) .bs-footer { padding-bottom: 8px; }
   :global(.bs-overlay.polished-overlay) { backdrop-filter: none; }
 
 </style>

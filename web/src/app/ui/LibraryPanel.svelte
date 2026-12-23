@@ -316,16 +316,13 @@
 
   .back-btn {
     border: 0;
+    border-radius: 8px;
     background: transparent;
     color: var(--wb-muted);
     font-size: 13px;
     font-weight: 600;
     padding: 5px 4px;
     cursor: pointer;
-  }
-
-  .back-btn:hover {
-    color: var(--wb-text);
   }
 
   .new-btn {

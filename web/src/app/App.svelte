@@ -44,9 +44,18 @@
 
   async function refreshConnectedChannels() {
     const previousIds = new Set(studio.channels.items.map(c => c.id));
-    await studio.loadBootstrap();
-    const added = studio.channels.items.filter(c => c.type !== "personal" && c.canPublish && !previousIds.has(c.id));
+    const channels = await studio.refreshChannels();
+    const added = channels.filter(c => c.canPublish && !previousIds.has(c.id));
     if (added.length === 1 && studio.channels.selectedId === null) studio.selectChannel(added[0].id);
+    return channels;
+  }
+
+  function connectionComplete() {
+    studio.toast.show("Канал или группа подключены");
+    if (connectOnly) {
+      studio.onboardingOpen = false;
+      studio.channelPickerOpen = true;
+    }
   }
 
   async function closeOnboarding(status: "completed" | "skipped") {
@@ -57,6 +66,7 @@
       finally { onboardingSaving=false; }
     }
     studio.onboardingOpen = false;
+    if (connectOnly) studio.channelPickerOpen = true;
   }
 
   hostBridge.setupEffects();
@@ -77,7 +87,6 @@
   <ChannelSelector
     channels={studio.channels.items}
     selectedChannelId={studio.channels.selectedId}
-    bot={studio.channels.bot}
     loading={studio.channels.loading}
     authError={studio.channels.authError}
     hasBridge={studio.canInteract}
@@ -88,9 +97,9 @@
     onSelect={(id) => studio.selectChannel(id)}
     onHelp={() => openOnboarding()}
     onConnect={() => openOnboarding(true)}
+    onOpen={() => { void studio.refreshChannels().catch(() => {}); }}
     onRefresh={() => {
-      void studio.loadBootstrap();
-      studio.toast.show("Список каналов обновлён");
+      void studio.refreshChannels().then(() => studio.toast.show("Список каналов обновлён")).catch(() => {});
     }}
     onToggleLibrary={() => {
       if (studio.activeTab === "library") {
@@ -256,6 +265,7 @@
       authError={studio.channels.authError}
       canCorrect={session.canCorrect}
       onRefresh={refreshConnectedChannels}
+      onConnected={connectionComplete}
       initialStep={onboardingStep}
       saving={onboardingSaving}
       onProgress={progressOnboarding}

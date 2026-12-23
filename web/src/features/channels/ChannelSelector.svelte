@@ -3,13 +3,12 @@
   import FileText from "@lucide/svelte/icons/file-text";
   import CircleHelp from "@lucide/svelte/icons/circle-help";
   import { getInitials } from "../../shared/lib/format";
-  import type { StudioBot, StudioChannel } from "../../shared/types/studio";
+  import type { StudioChannel } from "../../shared/types/studio";
   import ChannelPickerModal from "./ui/ChannelPickerModal.svelte";
 
   let {
     channels = [],
     selectedChannelId = null,
-    bot = null,
     loading = false,
     authError = "",
     hasBridge = false,
@@ -22,10 +21,10 @@
     onToggleLibrary,
     onHelp,
     onConnect,
+    onOpen,
   }: {
     channels: StudioChannel[];
     selectedChannelId: number | null;
-    bot: StudioBot | null;
     loading: boolean;
     authError: string;
     hasBridge: boolean;
@@ -38,6 +37,7 @@
     onToggleLibrary: () => void;
     onHelp: () => void;
     onConnect: () => void;
+    onOpen: () => void;
   } = $props();
 
   const selected = $derived(
@@ -58,7 +58,7 @@
     <button
       type="button"
       class="channel-trigger"
-      onclick={() => (modalOpen = true)}
+      onclick={() => { modalOpen = true; onOpen(); }}
       aria-haspopup="dialog"
     >
       <div class={["avatar", hasError && "avatar-err"]}>
@@ -117,7 +117,7 @@
   open={modalOpen}
   {channels}
   {selectedChannelId}
-  {bot}
+  {loading}
   onPick={handlePick}
   {onRefresh}
   onConnect={() => { modalOpen = false; onConnect(); }}

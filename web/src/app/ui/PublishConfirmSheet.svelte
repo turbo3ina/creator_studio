@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { Switch } from "bits-ui";
   import BottomSheet from "../../shared/ui/BottomSheet.svelte";
   import SchedulePicker from "./SchedulePicker.svelte";
@@ -40,6 +41,18 @@
   }
 
   let later = $state(false);
+  let scheduleArea: HTMLDivElement | undefined = $state();
+  async function setLater(value: boolean) {
+    later = value;
+    if (!value) {
+      when = "";
+      return;
+    }
+    await tick();
+    if (!later || !open) return;
+    const scroller = scheduleArea?.closest<HTMLElement>(".bs-body");
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+  }
   $effect(() => {
     if (!open) later = false;
   });
@@ -53,6 +66,7 @@
 </script>
 
 <BottomSheet
+  lowerActions
   polished
   bind:open
   title="Публикация поста"
@@ -60,9 +74,6 @@
     ? `Получатель «${channel.title}»${summaryParts ? ` · ${summaryParts}` : ""}`
     : ""}
 >
-  {#if channel?.type === "personal"}
-    <p>Только текст, один раз за запуск.</p>
-  {:else}
     <div class="switch-list">
       <div class="switch-row">
         <label class="sw-meta" for="pub-silent">
@@ -115,19 +126,15 @@
           id="pub-later"
           class="bits-switch"
           checked={later}
-          onCheckedChange={(v) => {
-            later = v;
-            if (!v) when = "";
-          }}
+          onCheckedChange={setLater}
         >
           <Switch.Thumb class="bits-switch-thumb" />
         </Switch.Root>
       </div>
       {#if later}
-        <SchedulePicker bind:when />
+        <div bind:this={scheduleArea}><SchedulePicker bind:when /></div>
       {/if}
     </div>
-  {/if}
   {#if imagesCount >= 2 && button}
     <div class="warn-note">
       У альбома из нескольких фото WB Chat не поддерживает URL-кнопку под постом

@@ -31,7 +31,7 @@ func TestPrepareChatConnection(t *testing.T) {
 		}
 		button := req["button"].(map[string]any)["request_chat"].(map[string]any)
 		rights := button["bot_administrator_rights"].(map[string]any)
-		if button["chat_is_channel"] != (kind == "channel") || rights["can_post_messages"] != (kind == "channel") || rights["can_promote_members"] != false || rights["can_delete_messages"] != false {
+		if button["bot_is_member"] != false || button["chat_is_channel"] != (kind == "channel") || rights["can_post_messages"] != (kind == "channel") || rights["can_promote_members"] != false || rights["can_delete_messages"] != false {
 			t.Fatal(button)
 		}
 	}
@@ -53,5 +53,21 @@ func TestChatSharedConnectsExistingGroup(t *testing.T) {
 	}
 	if !store.activeGroup(-99) {
 		t.Fatal("group not registered")
+	}
+	if err := bot.handle(context.Background(), store, "", u); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.chatIDs("supergroup")) != 1 {
+		t.Fatal("duplicate group")
+	}
+	u.Message.Shared.RequestID = 4102
+	u.Message.Shared.ChatID = -199
+	for i := 0; i < 2; i++ {
+		if err := bot.handle(context.Background(), store, "", u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !store.activeChannel(-199) || len(store.channelIDs()) != 1 {
+		t.Fatal("channel not registered exactly once")
 	}
 }

@@ -5,11 +5,12 @@ import {
   consumeDraft,
   usesLibraryDB,
   libraryList,
+  fetchPublishChannels,
 } from "../../shared/api/httpApi";
 import { studioApi } from "../../shared/api";
 import { hasHostBridge, safeCall } from "../../shared/wb-chat/chatPage";
 import { editorDocFromEntities, MAX_TEXT_UTF16 } from "../../shared/wb-chat/serializer";
-import type { StudioDraft, PublishedPost, AttachedImage, PostButton, PostOptions, WbMessageEntity } from "../../shared/types/studio";
+import type { StudioChannel, StudioDraft, PublishedPost, AttachedImage, PostButton, PostOptions, WbMessageEntity } from "../../shared/types/studio";
 import { ChannelsStore } from "../../features/channels/channelsStore.svelte";
 import { ComposerStore } from "../../features/editor/composerStore.svelte";
 import { DraftsStore } from "../../features/drafts/draftsStore.svelte";
@@ -54,6 +55,33 @@ export class StudioStore {
   openingSavedPost = $state(false);
 
   private pendingRestoredChannelId: number | null = null;
+  private channelRefresh: Promise<StudioChannel[]> | null = null;
+  private bootstrapRun: Promise<void> | null = null;
+
+  refreshChannels(): Promise<StudioChannel[]> {
+    if (!this.canInteract) return Promise.resolve([]);
+    if (this.channelRefresh) return this.channelRefresh;
+    const run = async () => {
+      if (this.bootstrapRun) await this.bootstrapRun;
+      this.channels.loading = true;
+      this.channels.authError = "";
+      try {
+        const {channels, partial} = await fetchPublishChannels();
+        this.channels.applyChannels(channels);
+        if (partial) this.toast.show("Не все права удалось проверить. Обновите список.");
+        return channels;
+      } catch (err) {
+        this.channels.authError = err instanceof Error ? err.message : "Ошибка загрузки";
+        // Never announce successful refresh if the platform did not respond.
+        this.toast.show(this.channels.authError);
+        throw err;
+      } finally {
+        this.channels.loading = false;
+      }
+    };
+    this.channelRefresh = run().finally(() => { this.channelRefresh = null; });
+    return this.channelRefresh;
+  }
 
   readonly canPublishNow = $derived(
     !this.channels.loading &&
@@ -68,11 +96,7 @@ export class StudioStore {
   );
 
   readonly publishBtnLabel = $derived(
-    this.channels.selected
-      ? this.channels.selected.type === "personal"
-        ? "Проверить пост"
-        : "Опубликовать"
-      : "Выберите канал",
+    this.channels.selected ? "Опубликовать" : "Выберите канал",
   );
 
   init(): void {
@@ -152,7 +176,19 @@ export class StudioStore {
 
   }
 
-  async loadBootstrap(): Promise<void> {
+  loadBootstrap(): Promise<void> {
+    if (this.bootstrapRun) return this.bootstrapRun;
+    const run = async () => {
+      // If a target-only refresh is already running, let it finish first.
+      const refresh = this.channelRefresh;
+      if (refresh) await refresh.catch(() => {});
+      await this.bootstrap();
+    };
+    this.bootstrapRun = run().finally(() => { this.bootstrapRun = null; });
+    return this.bootstrapRun;
+  }
+
+  private async bootstrap(): Promise<void> {
     if (!this.canInteract) {
       this.channels.loading = false;
       return;
@@ -434,15 +470,6 @@ export class StudioStore {
       return;
     }
     if (
-      ch.type === "personal" &&
-      (this.composer.images.length || this.composer.button)
-    ) {
-      await this.dialog.alert(
-        "В личный чат можно отправить только текст. Уберите фото и кнопку.",
-      );
-      return;
-    }
-    if (
       this.composer.images.reduce((n, i) => n + i.size, 0) >
       50 * 1024 * 1024
     ) {
@@ -482,7 +509,7 @@ export class StudioStore {
         draftId: this.composer.activeDraftId,
         requestKey: reqKey,
       };
-      if (this.when && ch.type !== "personal") {
+      if (this.when) {
         const due = new Date(this.when).getTime();
         if (!Number.isFinite(due) || due <= Date.now())
           throw new Error("Выберите время в будущем.");
@@ -506,12 +533,6 @@ export class StudioStore {
         return;
       }
       const res = await studioApi.publishPost(input);
-      if (ch.type === "personal") {
-        this.channels.items = this.channels.items.filter(
-          (c) => c.type !== "personal",
-        );
-        this.channels.selectedId = null;
-      }
 
       this.publishSheetOpen = false;
       this.drafts.recordPublished(res.post, this.composer.activeDraftId);
@@ -519,9 +540,7 @@ export class StudioStore {
       this.adaptation.clear();
 
       safeCall((cp) => cp.HapticFeedback.notificationOccurred("success"));
-      this.toast.show(
-        ch.type === "personal" ? "Сообщение отправлено" : "Пост опубликован",
-      );
+      this.toast.show("Пост опубликован");
     } catch (err) {
       this.publishSheetOpen = false;
       safeCall((cp) => cp.HapticFeedback.notificationOccurred("error"));

@@ -70,7 +70,7 @@
           >
             Использовать
           </button>
-          <button type="button" class="btn-sec" onclick={() => onDeleteTemplate(tpl.id)}>
+          <button type="button" class="btn-sec btn-del" onclick={() => onDeleteTemplate(tpl.id)}>
             Удалить шаблон
           </button>
         </div>

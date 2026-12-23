@@ -37,8 +37,9 @@ func (a *api) prepareChatConnection(w http.ResponseWriter, r *http.Request) {
 	}
 	err := a.bot.call(r.Context(), "savePreparedKeyboardButton", params{
 		"user_id": data.User.ID,
-		"button": params{"text": "Подключить", "request_chat": params{
+		"button": params{"text": "Выберите канал или группу", "request_chat": params{
 			"request_id": requestID, "chat_is_channel": channel,
+			"bot_is_member":             false, // Best-effort native filter; not an authorization decision.
 			"user_administrator_rights": rights(true), "bot_administrator_rights": rights(false),
 			"request_title": true,
 		}},

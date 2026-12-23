@@ -104,8 +104,8 @@ func TestSessionEndpoint(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &got); err != nil {
 		t.Fatalf("decode %s: %v", body, err)
 	}
-	if got.Name != "Алиса" || !got.CanSend {
-		t.Errorf("name = %q canSend = %v, want Алиса/true", got.Name, got.CanSend)
+	if got.Name != "Алиса" || got.CanSend {
+		t.Errorf("name = %q canSend = %v, want Алиса/false", got.Name, got.CanSend)
 	}
 	if got.Chats != nil {
 		t.Fatal("destinations should come from /chats only")
@@ -179,18 +179,16 @@ func TestStaleLaunchIsRejected(t *testing.T) {
 	}
 }
 
-// TestSendAnswersWebAppQuery: the one-time answer path answers exactly once.
-func TestSendAnswersWebAppQuery(t *testing.T) {
+// Personal chat publication must be rejected even with a valid query_id.
+func TestSendForbiddenWithQueryID(t *testing.T) {
 	url, svc, _ := newTestAPI(t)
 	scriptLaunch(svc, 42, "Алиса", true, "8125")
-	svc.ScriptOK("answerWebAppQuery", map[string]any{"inline_message_id": "x"})
-
 	status, body := postJSON(t, url+"/send", `{"launch":"data","text":"Пост"}`)
-	if status != http.StatusOK {
+	if status != http.StatusForbidden {
 		t.Fatalf("status = %d, body = %s", status, body)
 	}
-	if n := svc.Served("answerWebAppQuery"); n != 1 {
-		t.Errorf("answerWebAppQuery served %d times, want 1", n)
+	if n := svc.Served("answerWebAppQuery"); n != 0 {
+		t.Errorf("answerWebAppQuery served %d times, want 0", n)
 	}
 }
 
@@ -286,7 +284,7 @@ func TestSessionReturnsCurrentBotName(t *testing.T) {
 		BotName, BotUsername string
 		CanSend              bool
 	}
-	if status != 200 || json.Unmarshal([]byte(body), &got) != nil || got.BotName != "Студия автора" || got.BotUsername != "studio_test" || !got.CanSend {
+	if status != 200 || json.Unmarshal([]byte(body), &got) != nil || got.BotName != "Студия автора" || got.BotUsername != "studio_test" || got.CanSend {
 		t.Fatalf("%d %s", status, body)
 	}
 }

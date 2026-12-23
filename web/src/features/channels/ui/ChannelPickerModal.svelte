@@ -1,14 +1,15 @@
 <script lang="ts">
   import Check from "@lucide/svelte/icons/check";
+  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import BottomSheet from "../../../shared/ui/BottomSheet.svelte";
   import { getInitials } from "../../../shared/lib/format";
-  import type { StudioBot, StudioChannel } from "../../../shared/types/studio";
+  import type { StudioChannel } from "../../../shared/types/studio";
 
   let {
     open = false,
     channels = [],
     selectedChannelId = null,
-    bot = null,
+    loading = false,
     onPick,
     onRefresh,
     onConnect,
@@ -17,7 +18,7 @@
     open: boolean;
     channels: StudioChannel[];
     selectedChannelId: number | null;
-    bot: StudioBot | null;
+    loading?: boolean;
     onPick: (id: number) => void;
     onRefresh: () => void;
     onConnect: () => void;
@@ -68,11 +69,7 @@
             </div>
             <div class="sub">
               {ch.canPublish
-                ? ch.type === "personal"
-                  ? "Чат с ботом"
-                  : ch.type === "channel"
-                    ? "Канал"
-                    : "Группа"
+                ? ch.type === "channel" ? "Канал" : "Группа"
                 : ch.reason || "Нет прав на публикацию"}
             </div>
           </div>
@@ -91,16 +88,16 @@
       <button type="button" class="btn-connect" onclick={onConnect}>
         Подключить канал или группу
       </button>
-      {#if bot?.username}<div class="connect-box">Бот: @{bot.username}</div>{/if}
       <button
         type="button"
         class="btn-refresh"
-        onclick={() => {
-          onRefresh();
-          onClose();
-        }}
+        aria-label="Обновить список каналов"
+        title="Обновить список каналов"
+        disabled={loading}
+        aria-busy={loading}
+        onclick={onRefresh}
       >
-        Обновить список каналов
+        <RefreshCw size={19} strokeWidth={1.9} />
       </button>
     </div>
   {/snippet}
@@ -219,15 +216,10 @@
   }
 
   .sheet-foot {
-    display: flex;
-    flex-direction: column;
-    gap: 9px;
-  }
-
-  .connect-box {
-    font-size: 12px;
-    color: var(--wb-muted);
-    line-height: 1.4;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    gap: 8px;
+    align-items: stretch;
   }
 
   .btn-connect {
@@ -236,13 +228,15 @@
     padding: 10px 12px; border-radius: 10px; cursor: pointer;
   }
   .btn-refresh {
-    width: 100%;
+    width: 44px;
+    display: grid;
+    place-items: center;
+    padding: 0;
     border: 1px solid var(--wb-sep);
     background: var(--wb-bg);
     color: var(--wb-text);
     font-weight: 600;
     font-size: 13px;
-    padding: 9px 12px;
     border-radius: 10px;
     cursor: pointer;
   }
@@ -252,9 +246,10 @@
   .ch-item { min-height: 56px; padding: 8px 0; gap: 8px; }
   .ch-item.active { border-radius: 8px; padding-left: 8px; padding-right: 8px; }
   .title-line { gap: 4px; }
-  .sub, .empty-channels, .connect-box { color: var(--wb-polish-muted); }
+  .sub, .empty-channels { color: var(--wb-polish-muted); }
   .status-err { font-weight: 500; background: none; padding: 0; }
   .btn-connect { color: var(--wb-polish-accent-text); min-height: 44px; border-radius: 8px; }
-  .btn-refresh { min-height: 40px; border-radius: 8px; }
+  .btn-refresh { min-height: 44px; border-radius: 8px; }
+  .btn-refresh:disabled { opacity: .5; cursor: wait; }
 
 </style>

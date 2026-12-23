@@ -99,6 +99,7 @@
 </script>
 
 <BottomSheet
+  lowerActions
   {open}
   title="ИИ-помощник"
   polished

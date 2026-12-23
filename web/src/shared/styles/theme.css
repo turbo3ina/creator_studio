@@ -249,3 +249,37 @@ code {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Library and post-button dialog: keep hover within the existing theme palette. */
+:is(.lib-wrap, .tpl-form, .cta-form) button {
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+@media (any-hover: hover) {
+  :is(.lib-wrap, .tpl-form, .cta-form) button:not(:disabled):hover {
+    background: color-mix(in srgb, var(--wb-text) 8%, var(--wb-surface));
+    color: var(--wb-text);
+  }
+  /* Tinted purple buttons remain tinted instead of turning grey. */
+  :is(.lib-wrap :is(.btn-open, .btn-pri, .cat-pill.active), .cta-form .sp-btn.active):not(:disabled):hover {
+    background: color-mix(in srgb, var(--wb-accent) 22%, var(--wb-surface));
+    color: var(--wb-accent);
+  }
+  .lib-wrap .card-actions .btn-open:not(:disabled):hover {
+    background: color-mix(in srgb, var(--wb-text) 8%, var(--wb-surface));
+    color: var(--wb-text);
+  }
+  :is(.lib-wrap .new-btn, .tpl-form .actions .btn-pri, .cta-form .actions .btn-pri):not(:disabled):hover {
+    background: color-mix(in srgb, var(--wb-accent) 90%, #000);
+    color: var(--wb-polish-accent-text);
+  }
+  :is(.lib-wrap, .cta-form) .btn-del:not(:disabled):hover {
+    background: color-mix(in srgb, var(--wb-danger) 12%, var(--wb-surface));
+    color: color-mix(in srgb, var(--wb-danger) 75%, var(--wb-text));
+    border-color: color-mix(in srgb, var(--wb-danger) 22%, var(--wb-sep));
+  }
+}
+@media (any-hover: hover) and (prefers-color-scheme: dark) {
+  :is(.lib-wrap .new-btn, .tpl-form .actions .btn-pri, .cta-form .actions .btn-pri):not(:disabled):hover {
+    background: color-mix(in srgb, var(--wb-accent) 90%, #fff);
+  }
+}

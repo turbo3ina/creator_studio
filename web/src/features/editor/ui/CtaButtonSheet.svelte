@@ -61,6 +61,8 @@
 </script>
 
 <BottomSheet
+  polished
+  lowerActions
   bind:open
   title={button ? "Редактировать кнопку" : "Кнопка под постом"}
 >
@@ -96,10 +98,11 @@
 
     <div class="field-group">
       <span>Стиль</span>
-      <div class="style-pills">
+      <div class="style-pills" role="group" aria-label="Стиль кнопки">
         {#each CTA_STYLES as st (st.id)}
           <button
             type="button"
+            aria-pressed={(ctaStyle || "") === st.id}
             class={["sp-btn", (ctaStyle || "") === st.id && "active"]}
             onclick={() => (ctaStyle = st.id)}
           >
@@ -110,7 +113,7 @@
     </div>
 
     {#if errorMsg}
-      <div class="err-note">{errorMsg}</div>
+      <div class="err-note" role="alert">{errorMsg}</div>
     {/if}
 
     <div class="actions">
@@ -144,20 +147,21 @@
   .field-group {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 4px;
     font-size: 12px;
     font-weight: 600;
-    color: var(--wb-muted);
+    color: var(--wb-polish-muted);
   }
 
   .field {
     width: 100%;
+    min-height: 44px;
     border: 1px solid var(--wb-sep);
-    border-radius: 10px;
+    border-radius: 8px;
     background: var(--wb-bg);
     color: var(--wb-text);
-    padding: 9px 11px;
-    font-size: 13.5px;
+    padding: 12px;
+    font-size: 14px;
     font-weight: 400;
     outline: none;
   }
@@ -167,25 +171,35 @@
   }
 
   .style-pills {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    gap: 4px;
   }
 
   .sp-btn {
+    min-height: 40px;
+    min-width: 0;
     border: 1px solid var(--wb-sep);
-    background: transparent;
-    color: var(--wb-muted);
-    padding: 5px 10px;
+    background: var(--wb-surface);
+    color: var(--wb-polish-muted);
+    padding: 6px 2px;
     border-radius: 8px;
-    font-size: 12px;
-    font-weight: 550;
+    font-size: 13px;
+    font-weight: 600;
     cursor: pointer;
   }
 
+  @media (max-width: 319px) {
+    .sp-btn { font-size: 12px; }
+  }
+  @media (max-width: 280px) {
+    .style-pills { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
   .sp-btn.active {
-    border-color: color-mix(in srgb, var(--wb-accent) 45%, transparent);
-    background: color-mix(in srgb, var(--wb-accent) 13%, transparent);
+    border-color: var(--wb-accent);
+    background: color-mix(in srgb, var(--wb-accent) 14%, var(--wb-surface));
     color: var(--wb-accent);
   }
 
@@ -204,29 +218,29 @@
   .btn-del,
   .btn-pri {
     flex: 1;
-    border-radius: 10px;
-    padding: 10px 12px;
-    font-size: 13.5px;
+    min-height: 44px;
+    border-radius: 8px;
+    padding: 8px 8px;
+    font-size: 14px;
     font-weight: 600;
     cursor: pointer;
   }
 
-  .btn-sec {
+  .btn-sec, .btn-del {
     border: 1px solid var(--wb-sep);
-    background: transparent;
+    background: var(--wb-surface);
     color: var(--wb-text);
   }
 
   .btn-del {
-    border: 1px solid color-mix(in srgb, var(--wb-danger) 30%, transparent);
-    background: color-mix(in srgb, var(--wb-danger) 10%, transparent);
     color: var(--wb-danger);
   }
 
   .btn-pri {
+    flex: 1.25;
     border: 0;
     background: var(--wb-accent);
-    color: var(--wb-accent-text);
+    color: var(--wb-polish-accent-text);
   }
 
   .btn-pri:disabled {

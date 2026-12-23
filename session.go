@@ -132,7 +132,7 @@ func (a *api) session(w http.ResponseWriter, r *http.Request) {
 		"userId":     data.User.ID, "botId": a.bot.id, "name": data.User.FirstName,
 		"botUsername": a.bot.username,
 		"botName":     a.bot.name,
-		"canSend":     canSendOnce(data),
+		"canSend":     false,
 		"canCorrect":  a.ai != nil,
 		"libraryDB":   a.store.db != nil,
 	})
@@ -161,37 +161,12 @@ func (a *api) chats(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, params{"chats": chats, "partial": partial})
 }
 
-// send answers the web app query once per launch: the post lands in the
-// chat the page was opened from.
+// send rejects legacy personal-chat publication requests from cached clients.
 func (a *api) send(w http.ResponseWriter, r *http.Request) {
-	req, data, ok := a.authorizedRequest(w, r)
-	if !ok {
+	if _, _, ok := a.authorizedRequest(w, r); !ok {
 		return
 	}
-	if !canSendOnce(data) {
-		writeJSON(w, http.StatusForbidden, struct{}{})
-		return
-	}
-	if !validPostText(req.Text) {
-		writeJSON(w, http.StatusUnprocessableEntity, struct{}{})
-		return
-	}
-	content := params{"message_text": req.Text}
-	if len(req.Entities) > 0 {
-		p := publication{ChatID: data.Chat.ID, Text: req.Text, Entities: req.Entities}
-		if reason := p.validateContent(); reason != "" {
-			writeJSON(w, 422, params{"reason": reason})
-			return
-		}
-		content["entities"] = req.Entities
-	}
-	if err := a.bot.call(r.Context(), "answerWebAppQuery", params{"web_app_query_id": data.QueryID, "result": params{"type": "article", "id": "studio", "title": "Публикация", "input_message_content": content}}, nil); err != nil {
-		slog.Error("answerWebAppQuery", "err", err)
-		writeJSON(w, http.StatusBadGateway, map[string]string{"reason": wbReason(err)})
-		return
-	}
-	a.recordHistory(r.Context(), data.User.ID, data.User.FirstName, publication{ChatID: 0, Text: req.Text, Entities: req.Entities, RequestKey: req.RequestKey}, 0, "Личный чат с ботом")
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	writeJSON(w, http.StatusForbidden, params{"reason": "Публикация доступна только в каналы и группы"})
 }
 
 // publish checks current membership before sending as the bot.
@@ -228,12 +203,6 @@ func (a *api) publish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-}
-
-// canSendOnce reports whether the page was opened where a one-time answer
-// is possible: the private chat with the bot, with a query_id at hand.
-func canSendOnce(data *launchInfo) bool {
-	return data.Chat != nil && data.Chat.Type == "private" && data.QueryID != ""
 }
 
 // writeJSON answers one JSON document.

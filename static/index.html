@@ -17,7 +17,15 @@ svg{width:18px;height:18px;flex-shrink:0}
 .workspace{display:flex;flex-direction:column;padding:max(16px,env(safe-area-inset-top)) 18px max(16px,env(safe-area-inset-bottom));flex:1;min-height:0}
 .word{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700;letter-spacing:-.65px}
 .mark{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:linear-gradient(140deg,#ee16a9,#6821ce);color:white}
-.destination{padding:6px 0 2px;display:flex;align-items:center;gap:10px}
+.destination{margin:14px 0 6px;display:flex;align-items:center;gap:8px}
+.picker,#refresh{background:var(--page);border:1px solid var(--edge);border-radius:12px;color:var(--label)}
+.picker{flex:1;min-width:0;display:flex;align-items:center;gap:9px;padding:0 12px}
+.picker select{color:var(--ink);text-overflow:ellipsis;font-size:15px}
+#refresh{width:46px;min-height:46px}
+#channelHint{color:var(--quiet);font-size:12px;overflow-wrap:anywhere}
+#channelHint:empty{display:none}
+#recipient{overflow-wrap:anywhere;font-weight:600}
+#confirmPost .primary{min-width:132px}
 small,.hint{color:var(--quiet);font-size:13px}
 select{flex:1;min-height:44px;font-weight:550}
 option{background:var(--paper)}
@@ -76,7 +84,7 @@ dialog::backdrop{background:#20152f45}
 #status:empty{display:none}
 
 select.tone{appearance:auto}
-.destination:has(select:disabled) svg{display:none}
+.destination:has(select:disabled) svg:last-child:not(:first-child){display:none}
 .destination select:disabled{opacity:1;color:inherit;cursor:default}
 
 #review button{flex:1}
@@ -91,7 +99,19 @@ select.tone{appearance:auto}
 <main>
   <div class="workspace">
     <header class="word"><span class="mark"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l5-1L21 7l-4-4L5 15z M14 6l4 4"/></svg></span>Студия автора</header>
-    <label class="destination" id="target" hidden><small>Куда</small><select id="chatid" aria-label="Чат для отправки" disabled></select><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></label>
+    <div id="target" hidden>
+      <div class="destination">
+        <label class="picker" for="chatid">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 9h5l12-5v16L8 15H3zM8 9v6l2 6H6l-2-6"/></svg>
+          <select id="chatid" aria-label="Канал для публикации" disabled></select>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 9l6 6 6-6"/></svg>
+        </label>
+        <button id="refresh" title="Обновить список" aria-label="Обновить список каналов" hidden>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></svg>
+        </button>
+      </div>
+      <div id="channelHint" role="status"></div>
+    </div>
     <nav class="nav"><button id="edit" aria-pressed="true">Редактор</button><button id="view" aria-pressed="false">Предпросмотр</button></nav>
     <textarea class="draft" id="draft" aria-label="Текст поста" placeholder="Напишите или вставьте текст…" maxlength="4096"></textarea>
     <article class="post" hidden><div class="author"><span class="mark avatar" id="avatar"></span><strong id="name"></strong></div><div id="copy"></div></article>
@@ -101,7 +121,7 @@ select.tone{appearance:auto}
       <small class="num" id="count">0 / 4096</small>
     </footer>
     <div class="actions">
-      <button class="primary" id="publish" hidden disabled>Отправить пост</button>
+      <button class="primary" id="publish" hidden disabled>Опубликовать</button>
       <button class="primary" id="action" hidden disabled>Проверить пост</button>
     </div>
     <div class="note" id="status" role="status"></div>
@@ -150,10 +170,10 @@ select.tone{appearance:auto}
   </dialog>
   <dialog id="confirmPost" aria-labelledby="confirmTitle">
     <div class="drawer">
-      <h3 id="confirmTitle">Отправить пост?</h3>
+      <h3 id="confirmTitle">Опубликовать пост?</h3>
       <div id="recipient"></div>
       <div class="result" id="postText"></div>
-      <form method="dialog" class="row"><button value="cancel" autofocus>Отмена</button><button class="primary" value="send">Отправить</button></form>
+      <form method="dialog" class="row"><button value="cancel" autofocus>Отмена</button><button class="primary" value="send">Опубликовать</button></form>
     </div>
   </dialog>
 </main>
@@ -168,7 +188,11 @@ const sample = byId('sample')
 const bridge = window.ChatPage
 let preview = false
 let canSend = false
-let chats = []
+const refresh = byId('refresh')
+const channelHint = byId('channelHint')
+const localPreview = window.demo === true && typeof window.demoAI === 'boolean'
+let loadingChannels = false
+let pendingPost = null
 let locked = false
 let canCorrect = false
 let checking = false
@@ -303,8 +327,11 @@ apply.onclick = () => {
 async function request(path, options = {}) {
   const response = await fetch(path, {
     method:'POST', headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({launch:window.demo ? undefined : bridge.initData, text:path === '/session' ? undefined : draft.value,...options,
-      chat_id:path === '/publish' ? Number(chatid.value) : undefined})
+    body:JSON.stringify({
+      launch:window.demo ? undefined : bridge.initData,
+      text:path === '/send' ? draft.value : undefined,
+      ...options
+    })
   })
   if (!response.ok) {
     const result = await response.json().catch(() => ({}))
@@ -345,16 +372,16 @@ function render() {
   correct.disabled = checking || locked || !sourceText().trim() || (agent === 'custom' && !instruction.value.trim())
   action.disabled = locked || !canSend || chatid.value !== 'personal' || !draft.value.trim()
   const personal = canSend && chatid.value === 'personal'
-  byId('target').hidden = !chats.length && !canSend
-  publish.hidden = !chats.length || personal
+  publish.hidden = byId('target').hidden || personal
   action.hidden = !personal
-  chatid.disabled = locked || chatid.options.length < 2
+  chatid.disabled = locked || loadingChannels || chatid.options.length < 2
+  refresh.disabled = locked || loadingChannels
   draft.readOnly = locked
-  publish.disabled = locked || personal || !chats.length || !draft.value.trim()
-  if (!locked) publish.textContent = 'Отправить пост'
+  publish.disabled = locked || loadingChannels || personal || !chatid.value || !draft.value.trim()
+  if (!locked) publish.textContent = 'Опубликовать'
   if (!locked) action.textContent = preview ? 'Отправить в личный чат с ботом' : 'Проверить пост'
 }
-draft.oninput = () => { previous = null; clearReview(); render() }
+draft.oninput = () => { if (!byId('target').hidden && chatid.value !== 'personal') statusLine.textContent = ''; previous = null; clearReview(); render() }
 sample.onclick = () => {
   clearReview()
   draft.value = '📚 Книжный клуб возвращается!\n\nВ пятницу в 19:00 встречаемся в библиотеке. Приносите книгу, которую хочется обсудить.'
@@ -385,42 +412,91 @@ action.onclick = async () => {
   byId('view').disabled = true
 }
 publish.onclick = () => {
-  if (locked || publish.disabled) return
+  if (publish.disabled) return
   const dialog = byId('confirmPost')
-  byId('recipient').textContent = 'Чат «' + chatid.selectedOptions[0].textContent + '»'
-  byId('postText').textContent = draft.value
+  const title = chatid.selectedOptions[0].textContent
+  pendingPost = {chat_id:Number(chatid.value),text:draft.value}
+  byId('recipient').textContent = title
+  byId('postText').textContent = pendingPost.text
+  byId('confirmTitle').textContent = localPreview ? 'Проверить без отправки?' : 'Опубликовать пост?'
+  dialog.querySelector('[value="send"]').textContent = localPreview ? 'Проверить' : 'Опубликовать'
   dialog.returnValue = ''
   dialog.showModal()
 }
 byId('confirmPost').onclose = async e => {
-  if (e.target.returnValue !== 'send' || locked || publish.disabled) return
-  clearReview()
+  const post = pendingPost
+  pendingPost = null
+  if (!post || e.target.returnValue !== 'send' || locked || publish.disabled) return
+  if (localPreview) {
+    statusLine.textContent = 'Проверка завершена. Пост не отправлен в WB Chat.'
+    return
+  }
   locked = true
   render()
-  publish.textContent = 'Отправляем…'
+  publish.textContent = 'Публикуем…'
+  statusLine.textContent = ''
   try {
-    await request('/publish')
-    locked = false
-    render()
-    publish.textContent = 'Отправлено'
-    const title = chatid.selectedOptions[0]?.textContent || chatid.value
-    statusLine.textContent = 'Пост отправлен. Проверьте чат «' + title + '» в WB Chat.'
+    await request('/publish',post)
+    statusLine.textContent = 'Пост опубликован в «' + byId('recipient').textContent + '».'
+    chatid.value = ''
   } catch (error) {
+    statusLine.textContent = error.message + '. Проверьте канал перед повторной отправкой.'
+  } finally {
     locked = false
     render()
-    statusLine.textContent = (error.message || 'Ошибка сети') + '. Проверьте чат и доступ бота к нему.'
+  }
+}
+function setDestinations(chats,partial = false) {
+  const previousID = chatid.value
+  const placeholder = new Option('Выберите канал','')
+  chatid.replaceChildren(placeholder)
+  for (const [type,label] of [['channel','Каналы'],['supergroup','Группы']]) {
+    const list = document.createElement('optgroup')
+    list.label = label
+    for (const chat of chats.filter(c => c.type === type)) {
+      const duplicate = chats.some(c => c.id !== chat.id && c.title === chat.title)
+      list.append(new Option(duplicate ? chat.title + ' · ' + chat.id : chat.title,chat.id))
+    }
+    if (list.children.length) chatid.append(list)
+  }
+  if (canSend) chatid.add(new Option('Личный чат с ботом','personal'))
+  chatid.value = [...chatid.options].some(o => o.value === previousID) ? previousID : ''
+  channelHint.textContent = localPreview ? 'Тестовые каналы · без отправки в WB Chat'
+    : partial ? 'Не все права удалось проверить. Обновите список.'
+    : chats.some(c => c.type === 'channel') ? ''
+    : 'Нет доступных каналов. Дайте боту право публикации в канале и обновите список.'
+  byId('target').hidden = false
+  updateDestination()
+}
+async function loadChannels() {
+  if (locked || loadingChannels) return
+  loadingChannels = true
+  channelHint.textContent = 'Проверяем доступные каналы…'
+  render()
+  try {
+    const result = await request('/chats')
+    setDestinations(result.chats,result.partial)
+  } catch {
+    channelHint.textContent = 'Не удалось загрузить каналы. Обновите список или заново откройте Студию.'
+  } finally {
+    loadingChannels = false
+    render()
   }
 }
 function updateDestination() {
-  statusLine.textContent = chatid.value === 'personal' ? 'В личный чат можно отправить один раз за запуск.'
-    : chats.length ? '' : 'Добавьте бота в группу и напишите в ней — чат появится в списке.'
+  statusLine.textContent = chatid.value === 'personal' ? 'В личный чат можно отправить один раз за запуск.' : ''
   render()
 }
+refresh.onclick = loadChannels
 chatid.onchange = updateDestination
 async function start() {
   let name = 'Автор'
   if (window.demo || location.protocol === 'file:') {
     canCorrect = window.demoAI === true
+    if (localPreview) setDestinations([
+      {id:-1,type:'channel',title:'Городские прогулки'},
+      {id:-2,type:'channel',title:'Новости команды'}
+    ])
   } else {
     statusLine.textContent = 'Подключение к WB Chat…'
     try {
@@ -431,11 +507,9 @@ async function start() {
       name = session.name || name
       canSend = session.canSend
       canCorrect = session.canCorrect
-      chats = session.chats || []
-      chatid.replaceChildren(...chats.map(c => new Option(c.title, c.id)))
-      if (canSend) chatid.add(new Option('Личный чат с ботом','personal'),0)
-      if (canSend) chatid.value = 'personal'
-      updateDestination()
+      refresh.hidden = false
+      setDestinations(session.chats || [])
+      loadChannels()
     } catch (error) {
       statusLine.textContent = error.message + '. Откройте Студию заново через WB Chat.'
     }

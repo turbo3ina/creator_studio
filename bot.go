@@ -16,8 +16,9 @@ type change struct {
 	New  member `json:"new_chat_member"`
 }
 type update struct {
-	ID      int64 `json:"update_id"`
-	Message *struct {
+	ID          int64                  `json:"update_id"`
+	ChannelPost *struct{ Chat wbChat } `json:"channel_post"`
+	Message     *struct {
 		Chat wbChat
 		From *wbUser
 		Text string
@@ -28,12 +29,14 @@ type update struct {
 
 func verifyBotConfig(ctx context.Context, b *botClient) error {
 	var me struct {
+		ID           int64
 		PagesGranted bool   `json:"pages_granted"`
 		PagesKey     string `json:"pages_key"`
 	}
 	if err := b.call(ctx, "getMe", nil, &me); err != nil {
 		return err
 	}
+	b.id = me.ID
 	if !me.PagesGranted || me.PagesKey == "" {
 		slog.Warn("Проверьте доступ бота к мини-приложениям WB Chat")
 	}
@@ -48,6 +51,10 @@ func verifyBotConfig(ctx context.Context, b *botClient) error {
 }
 
 func (b *botClient) handle(ctx context.Context, s *ChatStore, studioURL string, u update) error {
+	if p := u.ChannelPost; p != nil && p.Chat.Type == "channel" {
+		s.ActivateChat(p.Chat.ID, p.Chat.Title, p.Chat.Type)
+		return nil
+	}
 	if m := u.Message; m != nil {
 		if m.Chat.Type != "private" {
 			s.ActivateChat(m.Chat.ID, m.Chat.Title, m.Chat.Type)
@@ -118,7 +125,7 @@ func (b *botClient) poll(ctx context.Context, s *ChatStore, studioURL string) er
 	delay := time.Second
 	for ctx.Err() == nil {
 		var batch []update
-		err := b.call(ctx, "getUpdates", params{"offset": offset, "timeout": 30, "limit": 50, "allowed_updates": []string{"message", "chat_member", "my_chat_member"}}, &batch)
+		err := b.call(ctx, "getUpdates", params{"offset": offset, "timeout": 30, "limit": 50, "allowed_updates": []string{"message", "channel_post", "chat_member", "my_chat_member"}}, &batch)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil

@@ -66,6 +66,10 @@ func main() {
 			os.Exit(1)
 		}
 		a.bot = bot
+		if err := a.store.configureChannels(os.Getenv("WBCHAT_CHANNEL_IDS")); err != nil {
+			slog.Error("Проверьте WBCHAT_CHANNEL_IDS", "err", err)
+			os.Exit(1)
+		}
 
 		a.polling.Store(true)
 		go a.runBotPolling(ctx, studioURL)

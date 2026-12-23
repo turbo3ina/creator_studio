@@ -120,7 +120,7 @@ func (a *api) session(w http.ResponseWriter, r *http.Request) {
 		"name":       data.User.FirstName,
 		"canSend":    canSendOnce(data),
 		"canCorrect": a.ai != nil,
-		"chats":      a.store.UserChats(data.User.ID),
+		"chats":      a.store.userGroups(data.User.ID),
 	})
 }
 
@@ -130,7 +130,10 @@ func (a *api) chats(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"chats": a.store.UserChats(data.User.ID)})
+	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+	defer cancel()
+	chats, partial := a.publishTargets(ctx, data.User.ID)
+	writeJSON(w, http.StatusOK, params{"chats": chats, "partial": partial})
 }
 
 // send answers the web app query once per launch: the post lands in the
@@ -170,8 +173,9 @@ func (a *api) publish(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnprocessableEntity, struct{}{})
 		return
 	}
-	known := false
-	for _, ch := range a.store.UserChats(data.User.ID) {
+	channel := a.store.activeChannel(req.ChatID)
+	known := channel
+	for _, ch := range a.store.userGroups(data.User.ID) {
 		if ch.ID == req.ChatID {
 			known = true
 			break
@@ -181,13 +185,13 @@ func (a *api) publish(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 403, params{"reason": "Чат недоступен для публикации"})
 		return
 	}
-	allowed, err := a.bot.mayPublish(r.Context(), req.ChatID, data.User.ID)
+	allowed, err := a.bot.mayPublish(r.Context(), req.ChatID, data.User.ID, channel)
 	if err != nil {
 		writeJSON(w, 502, params{"reason": "Не удалось подтвердить права в WB Chat"})
 		return
 	}
 	if !allowed {
-		writeJSON(w, 403, params{"reason": "Нет права на публикацию в этом чате"})
+		writeJSON(w, 403, params{"reason": "У вас или бота нет права на публикацию в этом чате"})
 		return
 	}
 	if err := a.bot.call(r.Context(), "sendMessage", params{"chat_id": req.ChatID, "text": req.Text, "parse_mode": "Markdown"}, nil); err != nil {

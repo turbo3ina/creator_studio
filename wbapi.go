@@ -13,6 +13,7 @@ import (
 )
 
 type botClient struct {
+	id       int64
 	endpoint string
 	http     *http.Client
 }
@@ -21,7 +22,7 @@ func newBot(token string) (*botClient, error) {
 	if !regexp.MustCompile(`^[0-9]+:[A-Za-z0-9_-]+$`).MatchString(token) {
 		return nil, errors.New("неверный формат WBCHAT_BOT_TOKEN")
 	}
-	return &botClient{"https://chat.wb.ru/v3/api/bot" + token + "/", &http.Client{
+	return &botClient{endpoint: "https://chat.wb.ru/v3/api/bot" + token + "/", http: &http.Client{
 		Timeout:       40 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}, nil
@@ -113,13 +114,16 @@ type member struct {
 }
 
 // Discovery comes from events. Authorize again against WB before sending.
-func (b *botClient) mayPublish(ctx context.Context, chatID, userID int64) (bool, error) {
+func (b *botClient) mayPublish(ctx context.Context, chatID, userID int64, channel bool) (bool, error) {
 	var chat wbChat
 	if err := b.call(ctx, "getChat", params{"chat_id": chatID}, &chat); err != nil {
 		return false, err
 	}
-	if chat.ID != chatID || (chat.Type != "channel" && chat.Type != "supergroup") {
+	if chat.ID != chatID || (channel && chat.Type != "channel") || (!channel && chat.Type != "supergroup") {
 		return false, nil
+	}
+	if chat.Type == "channel" {
+		return b.channelAccess(ctx, chatID, userID)
 	}
 	var m member
 	if err := b.call(ctx, "getChatMember", params{"chat_id": chatID, "user_id": userID}, &m); err != nil {
@@ -129,14 +133,12 @@ func (b *botClient) mayPublish(ctx context.Context, chatID, userID int64) (bool,
 		return false, nil
 	}
 	switch m.Status {
-	case "creator":
+	case "creator", "administrator":
 		return true, nil
-	case "administrator":
-		return chat.Type == "supergroup" || m.Post, nil
 	case "member":
-		return chat.Type == "supergroup" && chat.Permissions.Send, nil
+		return chat.Permissions.Send, nil
 	case "restricted":
-		return chat.Type == "supergroup" && m.IsMember && m.Send, nil
+		return m.IsMember && m.Send, nil
 	}
 	return false, nil
 }

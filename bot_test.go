@@ -44,7 +44,7 @@ func fakeChat(t *testing.T) (*testService, *botClient) {
 		json.NewEncoder(w).Encode(q[0])
 	}))
 	t.Cleanup(ts.Close)
-	return s, &botClient{ts.URL + "/bot123:test/", ts.Client()}
+	return s, &botClient{id: 123, endpoint: ts.URL + "/bot123:test/", http: ts.Client()}
 }
 func (s *testService) queue(k string, p params) {
 	s.mu.Lock()
@@ -137,7 +137,8 @@ func TestChannelPermission(t *testing.T) {
 	s, b := fakeChat(t)
 	s.ScriptOK("getChat", params{"id": -500, "type": "channel"})
 	s.ScriptOK("getChatMember", params{"user": params{"id": 42}, "status": "administrator", "can_post_messages": true})
-	if ok, err := b.mayPublish(context.Background(), -500, 42); err != nil || !ok {
+	s.ScriptOK("getChatMember", params{"user": params{"id": 123, "is_bot": true}, "status": "administrator", "can_post_messages": true})
+	if ok, err := b.mayPublish(context.Background(), -500, 42, true); err != nil || !ok {
 		t.Fatal(err)
 	}
 	if s.requests("getChatMember")[0]["user_id"] != float64(42) {

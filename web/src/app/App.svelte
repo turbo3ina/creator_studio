@@ -15,6 +15,7 @@
   import Toast from "./ui/Toast.svelte";
   import { StudioStore } from "./model/studioStore.svelte";
   import { createHostBridge } from "./model/useHostBridge.svelte";
+  import { moveAttachedImage } from "../shared/lib/imageReorder";
 
   const studio = new StudioStore();
   const hostBridge = createHostBridge(studio);
@@ -117,6 +118,12 @@
           text={studio.composer.text}
           entities={studio.composer.entities}
           images={studio.composer.images}
+          onMoveImage={(sourceId, targetId) => {
+            const next = moveAttachedImage(studio.composer.images, sourceId, targetId);
+            if (next === studio.composer.images) return;
+            studio.composer.images = next;
+            studio.markDirty();
+          }}
           options={studio.composer.options}
           button={studio.composer.button}
           hostColorScheme={hostBridge.colorScheme}

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { normalizeUrlField, normalizeUrlInput } from "../src/shared/wb-chat/urlInput.ts";
 import { isSafeHttpUrl } from "../src/shared/wb-chat/serializer.ts";
 import { computeTextDiff } from "../src/features/diff/textDiff.ts";
+import { moveAttachedImage } from "../src/shared/lib/imageReorder.ts";
 import { analyzeAndAdaptPaste } from "../src/features/editor/pasteAdapter.ts";
 import { serializeEntitiesToMarkdown } from "../src/shared/wb-chat/serializer.ts";
 import { serializeDocToWb, renderEntitiesToHtml } from "../src/shared/wb-chat/serializer.ts";
@@ -37,6 +38,18 @@ function installMemoryStorage() {
   };
   return map;
 }
+
+test("moving an attachment preserves its identity and metadata without duplication", () => {
+  const photos = ["a", "b", "c", "d"].map((id) => ({ id, spoiler: id === "d" }));
+  const moved = moveAttachedImage(photos, "d", "b");
+  assert.deepEqual(moved.map((image) => image.id), ["a", "d", "b", "c"]);
+  assert.equal(moved[1], photos[3]);
+  assert.equal(moved[1].spoiler, true);
+  assert.deepEqual(photos.map((image) => image.id), ["a", "b", "c", "d"]);
+  assert.deepEqual(moveAttachedImage(moved, "a", "c").map((image) => image.id), ["d", "b", "c", "a"]);
+  assert.equal(moveAttachedImage(photos, "missing", "a"), photos);
+  assert.equal(moveAttachedImage(photos, "a", "a"), photos);
+});
 
 test("computeTextDiff handles identical texts, Cyrillic word changes, and large fallback", () => {
   const same = computeTextDiff("Привет WB Chat", "Привет WB Chat");

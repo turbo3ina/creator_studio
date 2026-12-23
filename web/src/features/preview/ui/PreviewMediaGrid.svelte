@@ -1,9 +1,19 @@
 <script lang="ts">
   import type { AttachedImage } from "../../../shared/types/studio";
+  import { reorderImages } from "../../../shared/lib/imageReorder";
 
-  let { images = [] }: { images: AttachedImage[] } = $props();
+  let { images = [], onMoveImage }: {
+    images: AttachedImage[];
+    onMoveImage: (sourceId: string, targetId: string) => void;
+  } = $props();
 
   let revealedPhotos = $state<Record<string, boolean>>({});
+
+  function toggleSpoiler(img: AttachedImage) {
+    if (img.spoiler) {
+      revealedPhotos = { ...revealedPhotos, [img.id]: !revealedPhotos[img.id] };
+    }
+  }
 
   const gridClass = $derived(
     images.length === 1
@@ -19,22 +29,23 @@
 </script>
 
 {#if images.length > 0}
-  <div class={`pv-media ${gridClass}`}>
-    {#each images as img (img.id)}
-      <!-- svelte-ignore a11y_click_events_have_key_events -->
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class={`pv-media ${gridClass}`} {@attach (node) => reorderImages(node, onMoveImage)}>
+    {#each images as img, idx (img.id)}
       <div
         class={["pv-tile", img.spoiler && !revealedPhotos[img.id] && "blurred"]}
-        onclick={() => {
-          if (img.spoiler) {
-            revealedPhotos = {
-              ...revealedPhotos,
-              [img.id]: !revealedPhotos[img.id],
-            };
+        data-image-id={img.id}
+        role="button"
+        tabindex={images.length > 1 || img.spoiler ? 0 : -1}
+        aria-label={`Фото ${idx + 1} из ${images.length}: ${img.name}`}
+        onclick={() => toggleSpoiler(img)}
+        onkeydown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            toggleSpoiler(img);
           }
         }}
       >
-        <img src={img.dataUrl} alt={img.name} />
+        <img src={img.dataUrl} alt={img.name} draggable="false" />
         {#if img.spoiler && !revealedPhotos[img.id]}
           <div class="pv-spoiler-cover">
             <span>Спойлер</span>

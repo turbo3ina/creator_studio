@@ -258,10 +258,12 @@
   class={["editor-card", dragOver && "drag-active"]}
   aria-label="Редактор поста"
   ondragenter={(e) => {
+    if (!e.dataTransfer?.types.includes("Files")) return;
     e.preventDefault();
     dragOver = true;
   }}
   ondragover={(e) => {
+    if (!e.dataTransfer?.types.includes("Files")) return;
     e.preventDefault();
     dragOver = true;
   }}

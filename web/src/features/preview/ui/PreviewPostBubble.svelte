@@ -14,6 +14,7 @@
     text = "",
     entities = [],
     images = [],
+    onMoveImage,
     options,
     button = null,
   }: {
@@ -22,6 +23,7 @@
     text: string;
     entities: WbMessageEntity[];
     images: AttachedImage[];
+    onMoveImage: (sourceId: string, targetId: string) => void;
     options: PostOptions;
     button: PostButton | null;
   } = $props();
@@ -57,7 +59,7 @@
       {/if}
     </div>
 
-    <PreviewMediaGrid {images} />
+    <PreviewMediaGrid {images} {onMoveImage} />
 
     {#if text.trim()}
       <!-- svelte-ignore a11y_click_events_have_key_events -->

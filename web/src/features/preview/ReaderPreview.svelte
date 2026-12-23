@@ -18,6 +18,7 @@
     text = "",
     entities = [],
     images = [],
+    onMoveImage,
     options,
     button = null,
     hostColorScheme = "light",
@@ -27,6 +28,7 @@
     text: string;
     entities: WbMessageEntity[];
     images: AttachedImage[];
+    onMoveImage: (sourceId: string, targetId: string) => void;
     options: PostOptions;
     button: PostButton | null;
     hostColorScheme: "light" | "dark";
@@ -61,6 +63,7 @@
       {text}
       {entities}
       {images}
+      {onMoveImage}
       {options}
       {button}
     />

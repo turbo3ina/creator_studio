@@ -67,23 +67,6 @@
   {:else}
     <div class="switch-list">
       <div class="switch-row">
-        <label class="sw-title" for="pub-later">Отложить публикацию</label>
-        <Switch.Root
-          id="pub-later"
-          class="bits-switch"
-          checked={later}
-          onCheckedChange={(v) => {
-            later = v;
-            if (!v) when = "";
-          }}
-        >
-          <Switch.Thumb class="bits-switch-thumb" />
-        </Switch.Root>
-      </div>
-      {#if later}
-        <SchedulePicker bind:when />
-      {/if}
-      <div class="switch-row">
         <label class="sw-meta" for="pub-silent">
           <span class="sw-title">Отправить без звука</span>
           <span class="sw-sub">Без пуш-уведомления подписчикам</span>
@@ -127,6 +110,24 @@
           <Switch.Thumb class="bits-switch-thumb" />
         </Switch.Root>
       </div>
+
+      <div class="switch-row">
+        <label class="sw-title" for="pub-later">Отложить публикацию</label>
+        <Switch.Root
+          id="pub-later"
+          class="bits-switch"
+          checked={later}
+          onCheckedChange={(v) => {
+            later = v;
+            if (!v) when = "";
+          }}
+        >
+          <Switch.Thumb class="bits-switch-thumb" />
+        </Switch.Root>
+      </div>
+      {#if later}
+        <SchedulePicker bind:when />
+      {/if}
     </div>
   {/if}
   {#if imagesCount >= 2 && button}

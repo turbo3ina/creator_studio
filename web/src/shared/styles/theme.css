@@ -63,6 +63,47 @@ code {
   font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 }
 
+[data-image-id] img {
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+[data-image-id]:has(~ [data-image-id]) img,
+[data-image-id] ~ [data-image-id] img {
+  cursor: grab;
+}
+
+.reorder-active, .reorder-active [data-image-id] {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.reorder-source {
+  opacity: .45;
+}
+
+.reorder-target::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--wb-accent);
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.photo-reorder-ghost {
+  position: fixed;
+  z-index: 100;
+  pointer-events: none;
+  object-fit: cover;
+  border-radius: 10px;
+  box-shadow: 0 5px 18px #18162050;
+  opacity: .95;
+  transform: translate(-50%, -50%);
+}
+
 /* TipTap / ProseMirror WYSIWYG styles */
 .ProseMirror {
   outline: none;

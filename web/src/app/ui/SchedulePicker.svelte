@@ -3,6 +3,8 @@
 
   let { when = $bindable("") }: { when: string } = $props();
   const rowHeight = 36;
+  const cycles = 5;
+  const periods = [0, 24, 60];
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const initial = new Date(Math.ceil((now.getTime() + 15 * 60_000) / 60_000) * 60_000);
@@ -15,11 +17,15 @@
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   let dayCount = $state(366);
-  let indices = $state([initialDay, initial.getHours(), initial.getMinutes()]);
+  let indices = $state([initialDay, 2 * periods[1] + initial.getHours(), 2 * periods[2] + initial.getMinutes()]);
   let currentTime = $state(Date.now());
   const wheels: HTMLDivElement[] = [];
-  const hours = Array.from({ length: 24 }, (_, i) => pad(i));
-  const minutes = Array.from({ length: 60 }, (_, i) => pad(i));
+  const cycleItems = (period: number) =>
+    Array.from({ length: cycles * period }, (_, i) => pad(i % period));
+  const hours = cycleItems(periods[1]);
+  const minutes = cycleItems(periods[2]);
+  const hour = $derived(indices[1] % periods[1]);
+  const minute = $derived(indices[2] % periods[2]);
   const days = $derived(Array.from({ length: dayCount }, (_, i) => {
     if (i === 0) return "Сегодня";
     if (i === 1) return "Завтра";
@@ -34,17 +40,22 @@
   ]);
   const localValue = $derived.by(() => {
     const date = dateAt(indices[0]);
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(indices[1])}:${pad(indices[2])}`;
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(hour)}:${pad(minute)}`;
   });
   const selectedDate = $derived(new Date(localValue));
   const valid = $derived(selectedDate.getTime() > currentTime &&
-    selectedDate.getHours() === indices[1] && selectedDate.getMinutes() === indices[2]);
+    selectedDate.getHours() === hour && selectedDate.getMinutes() === minute);
 
   $effect(() => {
     when = valid ? localValue : "";
   });
 
   function select(column: number, index: number) {
+    const period = periods[column];
+    // Recenter on an equivalent value before the ends of the repeated list.
+    if (period && (index < period || index >= (cycles - 1) * period)) {
+      index = 2 * period + ((index % period) + period) % period;
+    }
     index = Math.max(0, Math.min(columns[column].items.length - 1, index));
     indices[column] = index;
     if (column === 0 && index >= dayCount - 14) dayCount += 366;
@@ -56,7 +67,11 @@
   }
 
   function onScroll(column: number, element: HTMLDivElement) {
-    select(column, Math.round(element.scrollTop / rowHeight));
+    const index = Math.round(element.scrollTop / rowHeight);
+    select(column, index);
+    if (indices[column] !== index) {
+      element.scrollTop = indices[column] * rowHeight;
+    }
   }
 
   function onKey(column: number, event: KeyboardEvent) {

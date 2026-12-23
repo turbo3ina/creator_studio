@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { AttachedImage, PostButton } from "../../../shared/types/studio";
+  import { moveAttachedImage, reorderImages } from "../../../shared/lib/imageReorder";
 
   let {
     images = $bindable<AttachedImage[]>([]),
@@ -23,13 +24,10 @@
     onDirty();
   }
 
-  function moveImage(index: number, delta: number) {
-    const nextIdx = index + delta;
-    if (nextIdx < 0 || nextIdx >= images.length) return;
-    const copy = [...images];
-    const [item] = copy.splice(index, 1);
-    copy.splice(nextIdx, 0, item);
-    images = copy;
+  function moveImage(sourceId: string, targetId: string) {
+    const next = moveAttachedImage(images, sourceId, targetId);
+    if (next === images) return;
+    images = next;
     onDirty();
   }
 </script>
@@ -37,10 +35,10 @@
 {#if images.length > 0}
   <div class="media-zone">
     <small>Фото не сохраняются в черновиках и шаблонах.</small>
-    <div class="thumbs-strip">
+    <div class="thumbs-strip" {@attach (node) => reorderImages(node, moveImage)}>
       {#each images as img, idx (img.id)}
-        <div class={["thumb", img.spoiler && "is-spoiler"]}>
-          <img src={img.dataUrl} alt={img.name} />
+        <div class={["thumb", img.spoiler && "is-spoiler"]} data-image-id={img.id}>
+          <img src={img.dataUrl} alt={img.name} draggable="false" />
           <span class="thumb-idx">{idx + 1}</span>
           <button
             type="button"
@@ -57,7 +55,7 @@
                 type="button"
                 class="thumb-mini"
                 disabled={idx === 0}
-                onclick={() => moveImage(idx, -1)}
+                onclick={() => moveImage(img.id, images[idx - 1].id)}
                 title="Влево"
               >
                 ‹
@@ -66,7 +64,7 @@
                 type="button"
                 class="thumb-mini"
                 disabled={idx === images.length - 1}
-                onclick={() => moveImage(idx, 1)}
+                onclick={() => moveImage(img.id, images[idx + 1].id)}
                 title="Вправо"
               >
                 ›

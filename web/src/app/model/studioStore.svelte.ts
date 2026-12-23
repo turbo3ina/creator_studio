@@ -338,29 +338,27 @@ export class StudioStore {
     this.toast.show(`Шаблон «${tpl.name}» применён`);
   }
 
-  async createTemplate(input: {
+  async createTemplate(draft: StudioDraft, input: {
     name: string;
     category: string;
     description: string;
   }): Promise<boolean> {
-    const text = this.composer.text || "";
+    const text = draft.text || draft.markup || "";
     if (!text.trim()) {
-      this.toast.show("Сначала напишите текст в редакторе");
+      this.toast.show("В черновике нет текста");
       return false;
     }
-    const contentJson = this.composer.contentJson || {
-      type: "doc",
-      content: text.split("\n").map(line => ({
-        type: "paragraph",
-        ...(line ? { content: [{ type: "text", text: line }] } : {}),
-      })),
-    };
+    const contentJson = draft.contentJson || editorDocFromEntities(text, draft.entities || []);
     try { await this.templates.create({
       ...input,
       contentJson,
       previewText: text,
-      options: this.composer.options,
-      button: this.composer.button,
+      options: {
+        disable_notification: !!draft.options?.disable_notification,
+        protect_content: !!draft.options?.protect_content,
+        disable_web_page_preview: !!draft.options?.disable_web_page_preview,
+      },
+      button: draft.button || null,
     }); } catch { this.toast.show("Не удалось сохранить шаблон"); return false; }
     safeCall((cp) => cp.HapticFeedback.notificationOccurred("success"));
     this.toast.show(`Шаблон «${input.name}» сохранён`);

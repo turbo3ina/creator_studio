@@ -95,7 +95,6 @@
       posts={studio.drafts.posts}
       channels={studio.channels.items}
       templates={studio.templates.items}
-      canSaveCurrentTemplate={Boolean(studio.composer.text.trim() && studio.composer.contentJson)}
       openingSavedPost={studio.openingSavedPost || studio.libraryLoading}
       onOpenHistoryPost={(post) => void studio.openHistoryPost(post)}
       onOpenScheduled={(job) => void studio.openScheduledPost(job)}
@@ -106,7 +105,7 @@
       onDeleteDraft={(id) => void studio.deleteDraft(id)}
       onUseTemplate={(tpl) => void studio.useTemplate(tpl)}
       onDeleteTemplate={(id) => studio.deleteTemplate(id)}
-      onCreateTemplate={(input) => studio.createTemplate(input)}
+      onCreateTemplate={(draft, input) => studio.createTemplate(draft, input)}
     />
     </OverlayScrollArea>
   {/if}
@@ -296,6 +295,11 @@
   .studio-shell[data-tab="library"] {
     height: 100dvh;
     min-height: 0;
+  }
+
+  .studio-shell[data-tab="library"] {
+    /* The native publish button is hidden here; keep only the edge spacing. */
+    padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
   }
 
   @media (max-width: 819px) {

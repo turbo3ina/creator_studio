@@ -1,23 +1,17 @@
 <script lang="ts">
   import type { PostTemplate } from "./templatesStore";
-  import SaveTemplateSheet from "./SaveTemplateSheet.svelte";
 
   let {
     templates = [],
-    canSaveCurrent = false,
-    onCreateTemplate,
     onUseTemplate,
     onDeleteTemplate,
   }: {
     templates: PostTemplate[];
-    canSaveCurrent: boolean;
-    onCreateTemplate: (input: { name: string; category: string; description: string }) => Promise<boolean>;
     onUseTemplate: (tpl: PostTemplate) => void;
     onDeleteTemplate: (id: string) => void;
   } = $props();
 
   let selectedCat = $state("Все");
-  let templateOpen = $state(false);
 
   const categories = $derived.by(() => {
     const set = new Set<string>(["Все"]);
@@ -45,7 +39,6 @@
         </button>
       {/each}
     </div>
-    <button type="button" class="create-tpl-btn" disabled={!canSaveCurrent} onclick={() => templateOpen = true}>+ Из текущего поста</button>
   </div>
 
   <div class="tpl-grid">
@@ -80,8 +73,6 @@
     {/each}
   </div>
 </div>
-
-<SaveTemplateSheet bind:open={templateOpen} onCreate={onCreateTemplate} />
 
 <style>
   .tpl-wrap {
@@ -120,9 +111,6 @@
     background: color-mix(in srgb, var(--wb-accent) 14%, var(--wb-surface));
     color: var(--wb-accent);
   }
-
-  .create-tpl-btn { border:1px solid var(--wb-sep); background:var(--wb-surface); color:var(--wb-text); border-radius:9px; padding:6px 10px; font-size:12px; font-weight:600; cursor:pointer; }
-  .create-tpl-btn:disabled { opacity:.45; cursor:not-allowed; }
 
   .tpl-grid {
     display: grid;

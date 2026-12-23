@@ -63,6 +63,7 @@
   } from "../../shared/types/studio";
   import type { PostTemplate } from "../../features/templates/templatesStore";
   import TemplatesPanel from "../../features/templates/TemplatesPanel.svelte";
+  import SaveTemplateSheet from "../../features/templates/SaveTemplateSheet.svelte";
 
   let {
     section = $bindable<LibrarySection>("drafts"),
@@ -70,7 +71,6 @@
     posts = [],
     channels = [],
     templates = [],
-    canSaveCurrentTemplate = false,
     openingSavedPost = false,
     onOpenHistoryPost,
     onOpenScheduled,
@@ -88,7 +88,6 @@
     posts: PublishedPost[];
     channels: StudioChannel[];
     templates: PostTemplate[];
-    canSaveCurrentTemplate: boolean;
     openingSavedPost: boolean;
     onOpenHistoryPost: (post: PublishedPost) => void;
     onOpenScheduled: (job: Job) => void;
@@ -99,12 +98,14 @@
     onDeleteDraft: (id: string) => void;
     onUseTemplate: (tpl: PostTemplate) => void;
     onDeleteTemplate: (id: string) => void;
-    onCreateTemplate: (input: {
+    onCreateTemplate: (draft: StudioDraft, input: {
       name: string;
       category: string;
       description: string;
     }) => Promise<boolean>;
   } = $props();
+
+  let templateDraft = $state<StudioDraft | null>(null);
 
   const sortedDrafts = $derived([...drafts].sort((a,b) => b.updatedAt - a.updatedAt));
 
@@ -127,9 +128,6 @@
   <div class="lib-head">
     <button type="button" class="back-btn" onclick={onClose}>
       ← К редактору
-    </button>
-    <button type="button" class="new-btn" onclick={onNewPost}>
-      + Новый пост
     </button>
   </div>
 
@@ -203,6 +201,7 @@
       <button class="btn-open" onclick={refresh}>Обновить</button>
     </div>
   {:else if section === "drafts"}
+    <button type="button" class="new-btn" onclick={onNewPost} disabled={openingSavedPost}>Создать новый пост</button>
     <div class="list">
       {#if drafts.length === 0}
         <div class="empty">Сохранённых черновиков пока нет.</div>
@@ -226,6 +225,14 @@
               </button>
               <button
                 type="button"
+                class="btn-save"
+                disabled={!((d.text || d.markup || "").trim())}
+                onclick={() => templateDraft = d}
+              >
+                Сохранить шаблон
+              </button>
+              <button
+                type="button"
                 class="btn-del"
                 onclick={() => onDeleteDraft(d.id)}
               >
@@ -239,8 +246,6 @@
   {:else if section === "templates"}
     <TemplatesPanel
       {templates}
-      canSaveCurrent={canSaveCurrentTemplate}
-      {onCreateTemplate}
       {onUseTemplate}
       {onDeleteTemplate}
     />
@@ -283,6 +288,14 @@
   {/if}
 </div>
 
+{#if templateDraft}
+  <SaveTemplateSheet
+    open={true}
+    onCreate={(input) => templateDraft ? onCreateTemplate(templateDraft, input) : Promise.resolve(false)}
+    onClose={() => templateDraft = null}
+  />
+{/if}
+
 <style>
   .lib-wrap {
     display: flex;
@@ -312,15 +325,18 @@
   }
 
   .new-btn {
-    border: 1px solid var(--wb-sep);
-    background: var(--wb-surface);
-    color: var(--wb-text);
+    width: 100%;
+    border: 0;
+    background: color-mix(in srgb, var(--wb-accent) 15%, transparent);
+    color: var(--wb-accent);
     border-radius: 9px;
-    padding: 6px 11px;
-    font-size: 12.5px;
-    font-weight: 600;
+    padding: 9px 12px;
+    font-size: 13px;
+    font-weight: 650;
     cursor: pointer;
   }
+
+  .new-btn:disabled { opacity: .45; cursor: not-allowed; }
 
   .lib-seg {
     display: grid;
@@ -409,6 +425,7 @@
   }
 
   .btn-open,
+  .btn-save,
   .btn-del {
     border-radius: 8px;
     padding: 6px 11px;
@@ -423,7 +440,13 @@
     color: var(--wb-accent);
   }
 
-  .btn-del:disabled, .btn-open:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-save:disabled, .btn-del:disabled, .btn-open:disabled { opacity: .45; cursor: not-allowed; }
+
+  .btn-save {
+    border: 1px solid var(--wb-sep);
+    background: transparent;
+    color: var(--wb-text);
+  }
 
   .btn-del {
     border: 1px solid var(--wb-sep);

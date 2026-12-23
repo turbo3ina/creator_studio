@@ -1,0 +1,420 @@
+import { tick } from "svelte";
+import {
+  postGoJson,
+  postPayload,
+  consumeDraft,
+} from "../../shared/api/httpApi";
+import { studioApi } from "../../shared/api";
+import { hasHostBridge, safeCall } from "../../shared/wb-chat/chatPage";
+import { MAX_TEXT_UTF16 } from "../../shared/wb-chat/serializer";
+import type { StudioDraft } from "../../shared/types/studio";
+import { ChannelsStore } from "../../features/channels/channelsStore.svelte";
+import { ComposerStore } from "../../features/editor/composerStore.svelte";
+import { DraftsStore } from "../../features/drafts/draftsStore.svelte";
+import { TemplatesState } from "../../features/templates/templatesState.svelte";
+import { AdaptationStore } from "../../features/diff/adaptationStore.svelte";
+import type { PostTemplate } from "../../features/templates/templatesStore";
+import type { AdaptedPasteResult } from "../../features/editor/pasteAdapter";
+import type { AiAssistResult } from "../../features/ai-assistant/assistant";
+import { ToastStore } from "./toastStore.svelte";
+import { DialogStore } from "./dialogStore.svelte";
+
+export type StudioTab = "editor" | "preview" | "library";
+export type LibrarySection = "drafts" | "templates" | "history" | "scheduled";
+
+export class StudioStore {
+  readonly bridgeAvailable = hasHostBridge();
+  readonly canInteract = this.bridgeAvailable;
+
+  readonly channels = new ChannelsStore(this.canInteract);
+  readonly composer = new ComposerStore();
+  readonly drafts = new DraftsStore();
+  readonly templates = new TemplatesState();
+  readonly adaptation = new AdaptationStore();
+  readonly toast = new ToastStore();
+  readonly dialog = new DialogStore();
+
+  activeTab = $state<StudioTab>("editor");
+  librarySection = $state<LibrarySection>("drafts");
+  publishing = $state(false);
+  when = $state("");
+  publishSheetOpen = $state(false);
+
+  private pendingRestoredChannelId: number | null = null;
+
+  readonly canPublishNow = $derived(
+    !this.channels.loading &&
+      this.canInteract &&
+      !this.publishing &&
+      Boolean(this.channels.selected?.canPublish) &&
+      this.composer.hasContent &&
+      this.composer.withinLimit,
+  );
+
+  readonly publishBtnLabel = $derived(
+    this.channels.selected
+      ? this.channels.selected.type === "personal"
+        ? "Проверить пост"
+        : "Опубликовать"
+      : "Выберите канал",
+  );
+
+  init(): void {
+    this.pendingRestoredChannelId = this.composer.restoreFromLocal();
+    void this.loadBootstrap();
+  }
+
+  destroy(): void {
+    this.composer.flushAutosave(this.channels.selectedId);
+    this.composer.destroy();
+    this.toast.destroy();
+  }
+
+  setTab(tab: StudioTab): void {
+    this.activeTab = tab;
+    safeCall((cp) => cp.HapticFeedback.selectionChanged());
+  }
+
+  openLibrary(section: LibrarySection = "drafts"): void {
+    if (this.composer.dirty && this.composer.text.trim()) {
+      this.composer.destroy();
+      this.composer.autosaving = false;
+      void this.persistCurrentDraft()
+        .then(() => {
+          this.composer.flushAutosave(this.channels.selectedId);
+          this.composer.dirty = false;
+          this.composer.draftSavedText = "Сохранено";
+        })
+        .catch(() => this.toast.show("Не удалось сохранить черновик"));
+    }
+    this.librarySection = section;
+    this.activeTab = "library";
+    safeCall((cp) => cp.HapticFeedback.selectionChanged());
+  }
+
+  selectChannel(id: number): void {
+    this.channels.select(id);
+    this.composer.pendingRequestKey = "";
+    if (this.composer.hasContent || this.composer.button) {
+      this.markDirty();
+      this.composer.flushAutosave(id);
+    }
+  }
+
+  markDirty(): void {
+    this.composer.markDirty(
+      this.channels.selectedId,
+      this.canInteract ? () => this.persistCurrentDraft() : undefined,
+    );
+  }
+
+  private async persistCurrentDraft(): Promise<void> {
+    const saved = await this.drafts.save({
+      id: this.composer.activeDraftId,
+      channelId: this.channels.selectedId,
+      contentJson: this.composer.contentJson,
+      text: this.composer.text,
+      entities: this.composer.entities,
+      options: this.composer.options,
+      button: this.composer.button,
+    });
+    this.composer.activeDraftId = saved.id;
+  }
+
+  async loadBootstrap(): Promise<void> {
+    if (!this.canInteract) {
+      this.channels.loading = false;
+      return;
+    }
+    this.channels.loading = true;
+    this.channels.authError = "";
+    try {
+      const data = await studioApi.bootstrap();
+      this.channels.applyBootstrap(data);
+      if (data.partial)
+        this.toast.show("Не все права удалось проверить. Обновите список.");
+      if (this.pendingRestoredChannelId !== null) {
+        this.channels.selectIfExists(this.pendingRestoredChannelId);
+        this.pendingRestoredChannelId = null;
+      }
+      this.drafts.setInitial(data.drafts, data.posts);
+    } catch (err) {
+      this.channels.authError =
+        err instanceof Error ? err.message : "Ошибка загрузки";
+      this.toast.show(this.channels.authError);
+    } finally {
+      this.channels.loading = false;
+    }
+  }
+
+  private async discardImages() {
+    return (
+      !this.composer.images.length ||
+      (await this.dialog.confirm(
+        "При смене поста прикреплённые фото будут удалены.",
+        { title: "Сменить пост?", confirmLabel: "Продолжить" },
+      ))
+    );
+  }
+
+  async startNewPost(): Promise<void> {
+    if (this.composer.images.length && !(await this.discardImages())) return;
+    if (this.canInteract && this.composer.text.trim()) {
+      try {
+        await this.persistCurrentDraft();
+      } catch {
+        this.toast.show("Не удалось сохранить черновик");
+        return;
+      }
+    }
+    this.composer.reset();
+    this.adaptation.clear();
+    this.activeTab = "editor";
+    safeCall((cp) => cp.HapticFeedback.selectionChanged());
+    this.toast.show("Новый пост");
+  }
+
+  async openDraft(draft: StudioDraft): Promise<void> {
+    if (this.composer.images.length && !(await this.discardImages())) return;
+    this.channels.selectIfExists(draft.channelId);
+    this.composer.loadContent({
+      draftId: draft.id,
+      channelId: draft.channelId,
+      doc: draft.contentJson || draft.text || draft.markup || "",
+      options: {
+        disable_notification: !!draft.options?.disable_notification,
+        protect_content: !!draft.options?.protect_content,
+        disable_web_page_preview: !!draft.options?.disable_web_page_preview,
+      },
+      button: draft.button,
+      clearImages: true,
+    });
+    await tick();
+    this.composer.flushAutosave(this.channels.selectedId);
+    this.adaptation.clear();
+    this.activeTab = "editor";
+    this.toast.show("Черновик открыт");
+  }
+
+  async deleteDraft(id: string): Promise<void> {
+    try {
+      await this.drafts.remove(id);
+      if (this.composer.activeDraftId === id) {
+        this.composer.activeDraftId = null;
+      }
+      this.toast.show("Черновик удалён");
+    } catch (err) {
+      this.toast.show(err instanceof Error ? err.message : "Ошибка удаления");
+    }
+  }
+
+  async useTemplate(tpl: PostTemplate): Promise<void> {
+    if (this.composer.text.trim()) {
+      const ok = await this.dialog.confirm(
+        `Заменить текущий текст шаблоном «${tpl.name}»?`,
+        {
+          title: "Применить шаблон",
+          confirmLabel: "Заменить",
+        },
+      );
+      if (!ok) return;
+    }
+    this.composer.loadContent({
+      draftId: null,
+      doc: tpl.contentJson,
+      options: tpl.options,
+      button: tpl.button,
+    });
+    this.adaptation.clear();
+    this.activeTab = "editor";
+    await tick();
+    this.markDirty();
+    safeCall((cp) => cp.HapticFeedback.selectionChanged());
+    this.toast.show(`Шаблон «${tpl.name}» применён`);
+  }
+
+  createTemplate(input: {
+    name: string;
+    category: string;
+    description: string;
+  }): void {
+    if (!this.composer.contentJson || !this.composer.text.trim()) {
+      this.toast.show("Сначала напишите текст в редакторе");
+      return;
+    }
+    this.templates.create({
+      ...input,
+      contentJson: this.composer.contentJson,
+      previewText: this.composer.text,
+      options: this.composer.options,
+      button: this.composer.button,
+    });
+    safeCall((cp) => cp.HapticFeedback.notificationOccurred("success"));
+    this.toast.show(`Шаблон «${input.name}» сохранён`);
+  }
+
+  deleteTemplate(id: string): void {
+    this.templates.remove(id);
+    this.toast.show("Шаблон удалён");
+  }
+
+  handlePasteAdapted(res: AdaptedPasteResult): void {
+    this.originalDoc = res.originalDoc || null;
+    this.adaptation.recordPaste(res);
+    this.toast.show(
+      `Текст адаптирован под WB Chat (${res.issues.length} прав.)`,
+    );
+  }
+
+  originalDoc: Record<string, unknown> | null = null;
+  applyAiResult(res: AiAssistResult): void {
+    this.originalDoc = this.composer.contentJson;
+    this.adaptation.recordAiResult(res, true);
+    this.composer.pushDoc(res.adaptedHtml);
+    void tick().then(() => this.markDirty());
+    safeCall((cp) => cp.HapticFeedback.notificationOccurred("success"));
+    this.toast.show(`Применено: ${res.actionLabel}`);
+  }
+
+  openAiFullDiff(res: AiAssistResult): void {
+    this.originalDoc = this.composer.contentJson;
+    this.adaptation.recordAiResult(res, false);
+  }
+
+  applyDiff(): void {
+    const html = this.adaptation.takeAdaptedHtmlToApply();
+    if (!html) return;
+    this.composer.pushDoc(html);
+    void tick().then(() => this.markDirty());
+    this.toast.show("Адаптированный текст применён");
+  }
+
+  revertDiff(): void {
+    const html = this.adaptation.takeOriginalHtmlToRevert();
+    this.composer.pushDoc(this.originalDoc || html);
+    void tick().then(() => this.markDirty());
+    this.toast.show("Возвращён оригинальный текст");
+  }
+
+  async requestPublish(): Promise<void> {
+    const ch = this.channels.selected;
+    if (
+      !ch ||
+      !ch.canPublish ||
+      this.publishing ||
+      this.activeTab === "library"
+    )
+      return;
+    if (!this.composer.hasContent) {
+      await this.dialog.alert("Добавьте текст или хотя бы одну картинку.");
+      return;
+    }
+    if (!this.composer.withinLimit) {
+      await this.dialog.alert(
+        `Превышен лимит ${MAX_TEXT_UTF16} символов UTF-16.`,
+      );
+      return;
+    }
+    if (
+      ch.type === "personal" &&
+      (this.composer.images.length || this.composer.button)
+    ) {
+      await this.dialog.alert(
+        "В личный чат можно отправить только текст. Уберите фото и кнопку.",
+      );
+      return;
+    }
+    if (
+      this.composer.images.reduce((n, i) => n + i.size, 0) >
+      50 * 1024 * 1024
+    ) {
+      await this.dialog.alert("Общий размер фото превышает 50 МиБ.");
+      return;
+    }
+    this.when = "";
+    this.publishSheetOpen = true;
+  }
+
+  async confirmPublish(): Promise<void> {
+    const ch = this.channels.selected;
+    if (
+      !ch ||
+      !ch.canPublish ||
+      this.publishing ||
+      this.activeTab === "library"
+    )
+      return;
+    if (!this.composer.hasContent || !this.composer.withinLimit) return;
+
+    // Stop a pending debounce from recreating the draft during upload.
+    this.composer.destroy();
+    this.composer.autosaving = false;
+    this.composer.flushAutosave(ch.id);
+    this.publishing = true;
+    const reqKey = this.composer.ensureRequestKey();
+
+    try {
+      const input = {
+        channelId: ch.id,
+        text: this.composer.text,
+        entities: this.composer.entities,
+        options: this.composer.options,
+        button: this.composer.images.length <= 1 ? this.composer.button : null,
+        images: this.composer.images,
+        draftId: this.composer.activeDraftId,
+        requestKey: reqKey,
+      };
+      if (this.when && ch.type !== "personal") {
+        const due = new Date(this.when).getTime();
+        if (!Number.isFinite(due) || due <= Date.now())
+          throw new Error("Выберите время в будущем.");
+        const ack = await postGoJson<{ scheduled: boolean }>("/api/posts", {
+          ...postPayload(input),
+          due,
+        });
+        if (!ack.scheduled)
+          throw new Error("Не удалось подтвердить расписание.");
+        this.publishSheetOpen = false;
+        if (input.draftId) {
+          await consumeDraft(input.draftId);
+          this.drafts.items = this.drafts.items.filter(
+            (d) => d.id !== input.draftId,
+          );
+        }
+        this.composer.reset();
+        this.adaptation.clear();
+        this.openLibrary("scheduled");
+        this.toast.show("Публикация запланирована");
+        return;
+      }
+      const res = await studioApi.publishPost(input);
+      if (ch.type === "personal") {
+        this.channels.items = this.channels.items.filter(
+          (c) => c.type !== "personal",
+        );
+        this.channels.selectedId = null;
+      }
+
+      this.publishSheetOpen = false;
+      this.drafts.recordPublished(res.post, this.composer.activeDraftId);
+      this.composer.reset();
+      this.adaptation.clear();
+
+      safeCall((cp) => cp.HapticFeedback.notificationOccurred("success"));
+      this.toast.show(
+        ch.type === "personal" ? "Сообщение отправлено" : "Пост опубликован",
+      );
+    } catch (err) {
+      this.publishSheetOpen = false;
+      safeCall((cp) => cp.HapticFeedback.notificationOccurred("error"));
+      await this.dialog.alert(
+        err instanceof Error ? err.message : "Не удалось опубликовать пост",
+        "Ошибка публикации",
+      );
+      this.markDirty();
+      await this.loadBootstrap();
+    } finally {
+      this.publishing = false;
+    }
+  }
+}

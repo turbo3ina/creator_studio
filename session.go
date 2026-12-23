@@ -22,6 +22,8 @@ const (
 
 // webRequest is the body of every mini app API request.
 type webRequest struct {
+	JobKey   string
+	Entities []entity
 	AssistantOptions
 	Launch string `json:"launch"`
 	Text   string `json:"text"`
@@ -30,7 +32,8 @@ type webRequest struct {
 
 // api serves the mini app endpoints over one bot and the chat store.
 type api struct {
-	ai *aiConfig
+	queue *outbox
+	ai    *aiConfig
 	// polling distinguishes the live HTTP server from the event poller.
 	polling atomic.Bool
 	bot     *botClient
@@ -109,7 +112,7 @@ func (a *api) session(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"name":       data.User.FirstName,
+		"userId": data.User.ID, "botId": a.bot.id, "name": data.User.FirstName,
 		"canSend":    canSendOnce(data),
 		"canCorrect": a.ai != nil,
 	})
@@ -142,7 +145,16 @@ func (a *api) send(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnprocessableEntity, struct{}{})
 		return
 	}
-	if err := a.bot.call(r.Context(), "answerWebAppQuery", params{"web_app_query_id": data.QueryID, "result": params{"type": "article", "id": "studio", "title": "Публикация", "input_message_content": params{"message_text": req.Text}}}, nil); err != nil {
+	content := params{"message_text": req.Text}
+	if len(req.Entities) > 0 {
+		p := publication{ChatID: data.Chat.ID, Text: req.Text, Entities: req.Entities}
+		if reason := p.validateContent(); reason != "" {
+			writeJSON(w, 422, params{"reason": reason})
+			return
+		}
+		content["entities"] = req.Entities
+	}
+	if err := a.bot.call(r.Context(), "answerWebAppQuery", params{"web_app_query_id": data.QueryID, "result": params{"type": "article", "id": "studio", "title": "Публикация", "input_message_content": content}}, nil); err != nil {
 		slog.Error("answerWebAppQuery", "err", err)
 		writeJSON(w, http.StatusBadGateway, map[string]string{"reason": wbReason(err)})
 		return

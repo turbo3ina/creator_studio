@@ -1,0 +1,251 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { computeTextDiff } from "../src/features/diff/textDiff.ts";
+import { analyzeAndAdaptPaste } from "../src/features/editor/pasteAdapter.ts";
+import { serializeEntitiesToMarkdown } from "../src/shared/wb-chat/serializer.ts";
+import { serializeDocToWb, renderEntitiesToHtml } from "../src/shared/wb-chat/serializer.ts";
+import { Schema } from "@tiptap/pm/model";
+import {
+  clearAutosaveSnapshot,
+  loadAutosaveSnapshot,
+  writeAutosaveSnapshot,
+} from "../src/features/drafts/autosave.ts";
+import {
+  BUILTIN_TEMPLATES,
+  deleteCustomTemplate,
+  loadTemplates,
+  saveCustomTemplate,
+} from "../src/features/templates/templatesStore.ts";
+
+function installMemoryStorage() {
+  const map = new Map();
+  globalThis.localStorage = {
+    getItem(key) {
+      return map.has(key) ? map.get(key) : null;
+    },
+    setItem(key, value) {
+      map.set(key, String(value));
+    },
+    removeItem(key) {
+      map.delete(key);
+    },
+    clear() {
+      map.clear();
+    },
+  };
+  return map;
+}
+
+test("computeTextDiff handles identical texts, Cyrillic word changes, and large fallback", () => {
+  const same = computeTextDiff("Привет WB Chat", "Привет WB Chat");
+  assert.equal(same.hasChanges, false);
+  assert.equal(same.addedWords, 0);
+  assert.equal(same.removedWords, 0);
+  assert.deepEqual(same.segments, [{ type: "equal", value: "Привет WB Chat" }]);
+
+  const diff = computeTextDiff("Старый анонс скидки на WB", "Новый анонс супер скидки на WB!");
+  assert.equal(diff.hasChanges, true);
+  assert.ok(diff.removedWords >= 1);
+  assert.ok(diff.addedWords >= 2);
+  assert.ok(diff.segments.some((s) => s.type === "removed" && s.value.includes("Старый")));
+  assert.ok(diff.segments.some((s) => s.type === "added" && s.value.includes("Новый")));
+  assert.ok(diff.segments.some((s) => s.type === "added" && s.value.includes("супер")));
+
+  // Reconstructing original and adapted from diff segments must match exactly
+  const reconOrig = diff.segments
+    .filter((s) => s.type !== "added")
+    .map((s) => s.value)
+    .join("");
+  const reconNext = diff.segments
+    .filter((s) => s.type !== "removed")
+    .map((s) => s.value)
+    .join("");
+  assert.equal(reconOrig, "Старый анонс скидки на WB");
+  assert.equal(reconNext, "Новый анонс супер скидки на WB!");
+
+  // Huge paste (>350k token pairs) triggers fast line-level fallback
+  const bigA = Array.from({ length: 650 }, (_, i) => `Строка ${i} текст`).join("\n");
+  const bigB = bigA.replace("Строка 300 текст", "Строка 300 обновлена");
+  const bigDiff = computeTextDiff(bigA, bigB);
+  assert.equal(bigDiff.hasChanges, true);
+  assert.ok(bigDiff.segments.some((s) => s.type === "added" && s.value.includes("обновлена")));
+});
+
+test("analyzeAndAdaptPaste converts Markdown, UTM params, spoilers, and headings", () => {
+  const samplePlain = [
+    "## Подборка хитов недели на Wildberries",
+    "",
+    "",
+    "",
+    "Собрали **3 лучшие находки** для дома с высоким рейтингом и _быстрой доставкой_:",
+    "- Органайзер для кухни — [смотреть карточку](https://www.wildberries.ru/catalog/123456/detail.aspx?utm_source=telegram&utm_medium=social)",
+    "- Термокружка 450 мл — держит тепло до 8 часов",
+    "- Умный ночник с датчиком движения",
+    "",
+    "---",
+    "",
+    "> Совет от редакции: проверяйте наличие купона продавца перед заказом.",
+    "",
+    "Секретный промокод для подписчиков: ||HOME2026||",
+  ].join("\n");
+  const res = analyzeAndAdaptPaste(samplePlain, "");
+  assert.equal(res.wasModified, true);
+  assert.match(res.adaptedHtml, /<p><strong>Подборка хитов недели на Wildberries<\/strong><\/p>/);
+  assert.match(res.adaptedHtml, /<strong>3 лучшие находки<\/strong>/);
+  assert.match(res.adaptedHtml, /<em>быстрой доставкой<\/em>/);
+  assert.match(res.adaptedHtml, /<p>• Органайзер для кухни/);
+  assert.match(
+    res.adaptedHtml,
+    /<a href="https:\/\/www\.wildberries\.ru\/catalog\/123456\/detail\.aspx">смотреть карточку<\/a>/,
+  );
+  assert.doesNotMatch(res.adaptedHtml, /utm_source/);
+  assert.match(res.adaptedHtml, /<p>———<\/p>/);
+  assert.match(res.adaptedHtml, /<blockquote><p>Совет от редакции:/);
+  assert.match(res.adaptedHtml, /<spoiler>HOME2026<\/spoiler>/);
+
+  const codes = new Set(res.issues.map((i) => i.code));
+  assert.ok(codes.has("headings"));
+  assert.ok(codes.has("lists"));
+  assert.ok(codes.has("markdown"));
+  assert.ok(codes.has("utm"));
+  assert.ok(codes.has("hr"));
+  assert.ok(codes.has("breaks"));
+});
+
+test("analyzeAndAdaptPaste sanitizes HTML tables, images, unsafe links, invisible chars, and UTF-16 overflow", () => {
+  const messyHtml = [
+    '<div class="notion-page">',
+    "<h1>Заголовок\u200B раздела</h1>",
+    '<p>Ссылка <a href="https://chat.wb.ru/?utm_campaign=promo&ok=1">чистая</a> и <a href="javascript:alert(1)">опасная</a></p>',
+    '<img src="https://example.com/pic.png" />',
+    "<ul><li>Пункт А</li><li>Пункт Б</li></ul>",
+    "<table><tr><th>Товар</th><th>Цена</th></tr><tr><td>Кружка</td><td>490 ₽</td></tr></table>",
+    "</div>",
+  ].join("");
+
+  const res = analyzeAndAdaptPaste("", messyHtml);
+  assert.equal(res.sourceLabel, "Notion");
+  assert.equal(res.wasModified, true);
+  assert.doesNotMatch(res.adaptedHtml, /<img/i);
+  assert.doesNotMatch(res.adaptedHtml, /<table/i);
+  assert.doesNotMatch(res.adaptedHtml, /javascript:/i);
+  assert.doesNotMatch(res.adaptedHtml, /utm_campaign/);
+  assert.doesNotMatch(res.adaptedHtml, /\u200B/);
+  assert.match(res.adaptedHtml, /<p><strong>Заголовок раздела<\/strong><\/p>/);
+  assert.match(res.adaptedHtml, /https:\/\/chat\.wb\.ru\/\?ok=1/);
+  assert.match(res.adaptedHtml, /• Пункт А/);
+  assert.match(res.adaptedHtml, /Кружка · 490 ₽/);
+
+  const codes = new Set(res.issues.map((i) => i.code));
+  assert.ok(codes.has("headings"));
+  assert.ok(codes.has("lists"));
+  assert.ok(codes.has("tables"));
+  assert.ok(codes.has("images"));
+  assert.ok(codes.has("utm"));
+  assert.ok(codes.has("bad_links"));
+  assert.ok(codes.has("invisible"));
+
+  // UTF-16 limit warning (> 4096 code units)
+  const longText = "А".repeat(4200);
+  const overflow = analyzeAndAdaptPaste(longText, "");
+  assert.ok(overflow.issues.some((i) => i.code === "over_limit" && i.severity === "warning"));
+});
+
+test("autosave snapshot writes, loads, ignores empty state, and clears cleanly", () => {
+  installMemoryStorage();
+  assert.equal(loadAutosaveSnapshot(), null);
+
+  writeAutosaveSnapshot({
+    draftId: "d_1",
+    channelId: -100501,
+    text: "Черновик с автосохранением",
+    entities: [],
+    contentJson: { type: "doc", content: [] },
+    options: {
+      disable_notification: false,
+      protect_content: false,
+      disable_web_page_preview: false,
+    },
+    button: null,
+    savedAt: 1700000000000,
+  });
+
+  const loaded = loadAutosaveSnapshot();
+  assert.ok(loaded);
+  assert.equal(loaded.draftId, "d_1");
+  assert.equal(loaded.text, "Черновик с автосохранением");
+
+  clearAutosaveSnapshot();
+  assert.equal(loadAutosaveSnapshot(), null);
+
+  // Empty snapshot without text or button should not prompt recovery
+  writeAutosaveSnapshot({
+    draftId: null,
+    channelId: null,
+    text: "   ",
+    entities: [],
+    contentJson: null,
+    options: {
+      disable_notification: false,
+      protect_content: false,
+      disable_web_page_preview: false,
+    },
+    button: null,
+    savedAt: 1700000000001,
+  });
+  assert.equal(loadAutosaveSnapshot(), null);
+});
+
+test("templatesStore loads built-ins and supports creating & deleting custom templates", () => {
+  installMemoryStorage();
+  const initial = loadTemplates();
+  assert.equal(initial.length, BUILTIN_TEMPLATES.length);
+
+  const created = saveCustomTemplate({
+    name: "Мой еженедельный обзор",
+    category: "Обзор",
+    description: "Личный шаблон канала",
+    contentJson: { type: "doc", content: [] },
+    previewText: "Еженедельный обзор новинок",
+    options: {
+      disable_notification: true,
+      protect_content: false,
+      disable_web_page_preview: false,
+    },
+    button: { text: "Перейти", url: "https://www.wildberries.ru/", style: "primary" },
+  });
+
+  const afterSave = loadTemplates();
+  assert.equal(afterSave.length, BUILTIN_TEMPLATES.length + 1);
+  assert.equal(afterSave[0].id, created.id);
+  assert.equal(afterSave[0].builtin, false);
+
+  deleteCustomTemplate(created.id);
+  const afterDelete = loadTemplates();
+  assert.equal(afterDelete.length, BUILTIN_TEMPLATES.length);
+});
+
+test("TipTap preserves UTF-16 offsets and formatting in WB Chat", () => {
+  const schema = new Schema({
+    nodes:{doc:{content:"paragraph+"}, paragraph:{content:"text*"}, text:{}},
+    marks:{bold:{}, italic:{}}
+  });
+  const doc = schema.node("doc",null,[
+    schema.node("paragraph",null,[schema.text("🙂 "),schema.text("Пост",[schema.mark("bold")])]),
+    schema.node("paragraph",null,[schema.text("Текст",[schema.mark("italic")])])
+  ]);
+  const {text,entities}=serializeDocToWb(doc);
+  assert.equal(text,"🙂 Пост\nТекст");
+  assert.deepEqual(entities,[{type:"bold",offset:3,length:4},{type:"italic",offset:8,length:5}]);
+  assert.equal(renderEntitiesToHtml(text,entities),"🙂 <strong>Пост</strong><br><em>Текст</em>");
+});
+
+test("serializeEntitiesToMarkdown converts WB entities to Markdown for Go /publish", () => {
+  const md = serializeEntitiesToMarkdown("Привет мир код ссылка", [
+    { type: "bold", offset: 0, length: 6 },
+    { type: "italic", offset: 7, length: 3 },
+    { type: "code", offset: 11, length: 3 },
+    { type: "text_link", offset: 15, length: 6, url: "https://chat.wb.ru/" },
+  ]);
+  assert.equal(md, "*Привет* _мир_ `код` [ссылка](https://chat.wb.ru/)");
+});

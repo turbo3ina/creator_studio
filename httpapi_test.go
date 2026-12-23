@@ -41,12 +41,12 @@ func TestHealthReportsPolling(t *testing.T) {
 	}
 }
 
-func TestIndexLoadsBridgeAndPicker(t *testing.T) {
+func TestIndexLoadsBridgeAndEditor(t *testing.T) {
 	ts := httptest.NewServer(newMux(&api{}))
 	defer ts.Close()
 	status, body := get(t, ts.URL+"/")
-	if status != 200 || !strings.Contains(body, `src="/chat-page.js"`) || !strings.Contains(body, `aria-controls="destinations"`) {
-		t.Fatal("missing bridge or destination picker")
+	if status != 200 || !strings.Contains(body, `src="/chat-page.js"`) || !strings.Contains(body, `src="/static/assets/`) {
+		t.Fatal("missing bridge or editor module")
 	}
 }
 

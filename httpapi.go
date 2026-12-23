@@ -1,11 +1,14 @@
 package main
 
 import (
-	_ "embed"
+	"embed"
 	"io"
 	"net/http"
 	"time"
 )
+
+//go:embed static/assets/* static/favicon.svg
+var frontend embed.FS
 
 // indexHTML is the mini app page, served at /.
 //
@@ -25,6 +28,11 @@ var chatPageClient = &http.Client{Timeout: 15 * time.Second}
 // newMux assembles the HTTP surface of the service.
 func newMux(a *api) *http.ServeMux {
 	mux := http.NewServeMux()
+	mux.Handle("GET /static/assets/", http.FileServerFS(frontend))
+	mux.Handle("GET /static/favicon.svg", http.FileServerFS(frontend))
+	mux.HandleFunc("POST /api/posts", a.post)
+	mux.HandleFunc("POST /api/scheduled", a.scheduled)
+	mux.HandleFunc("POST /api/cancel", a.cancelScheduled)
 
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

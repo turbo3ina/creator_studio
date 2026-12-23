@@ -1,0 +1,243 @@
+<script lang="ts">
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import FileText from "@lucide/svelte/icons/file-text";
+  import { getInitials } from "../../shared/lib/format";
+  import type { StudioBot, StudioChannel } from "../../shared/types/studio";
+  import ChannelPickerModal from "./ui/ChannelPickerModal.svelte";
+
+  let {
+    channels = [],
+    selectedChannelId = null,
+    bot = null,
+    loading = false,
+    authError = "",
+    hasBridge = false,
+    draftsCount = 0,
+    libraryOpen = false,
+    onSelect,
+    onRefresh,
+    onToggleLibrary,
+  }: {
+    channels: StudioChannel[];
+    selectedChannelId: number | null;
+    bot: StudioBot | null;
+    loading: boolean;
+    authError: string;
+    hasBridge: boolean;
+    draftsCount: number;
+    libraryOpen: boolean;
+    onSelect: (id: number) => void;
+    onRefresh: () => void;
+    onToggleLibrary: () => void;
+  } = $props();
+
+  let modalOpen = $state(false);
+  const selected = $derived(
+    channels.find((c) => c.id === selectedChannelId) || null,
+  );
+  const hasError = $derived(
+    Boolean(authError || (selected && !selected.canPublish)),
+  );
+
+  function handlePick(id: number) {
+    onSelect(id);
+    modalOpen = false;
+  }
+</script>
+
+<header class="topbar">
+  <div class="topbar-row">
+    <button
+      type="button"
+      class="channel-trigger"
+      onclick={() => (modalOpen = true)}
+      aria-haspopup="dialog"
+    >
+      <div class={["avatar", hasError && "avatar-err"]}>
+        {selected ? getInitials(selected.title) : authError ? "!" : "WB"}
+      </div>
+      <span class="title">
+        {#if loading}
+          Загрузка…
+        {:else if authError}
+          Ошибка загрузки
+        {:else if selected}
+          {selected.title}
+        {:else if hasBridge}
+          Выбрать канал
+        {:else}
+          Канал не выбран
+        {/if}
+      </span>
+      {#if hasError}
+        <span class="err-dot" aria-hidden="true"></span>
+      {/if}
+      <span class="chev" aria-hidden="true">
+        <ChevronDown size={16} strokeWidth={1.9} />
+      </span>
+    </button>
+
+    <button
+      type="button"
+      class={["lib-btn", libraryOpen && "active"]}
+      onclick={onToggleLibrary}
+      aria-pressed={libraryOpen}
+    >
+      <FileText size={14} strokeWidth={1.9} />
+      <span>Библиотека</span>
+      {#if draftsCount > 0}
+        <span class="lib-count">{draftsCount}</span>
+      {/if}
+    </button>
+  </div>
+
+  {#if authError}
+    <div class="inline-alert">{authError}</div>
+  {:else if selected && !selected.canPublish}
+    <div class="inline-alert">
+      {selected.reason ||
+        "Нет прав на публикацию (проверьте can_post_messages у себя и у бота)."}
+    </div>
+  {/if}
+</header>
+
+<ChannelPickerModal
+  open={modalOpen}
+  {channels}
+  {selectedChannelId}
+  {bot}
+  onPick={handlePick}
+  {onRefresh}
+  onClose={() => (modalOpen = false)}
+/>
+
+<style>
+  .topbar {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .topbar-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .channel-trigger {
+    flex: 1;
+    min-width: 0;
+    height: 36px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    padding: 0 6px 0 2px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.14s;
+  }
+
+  .channel-trigger:hover {
+    background: color-mix(in srgb, var(--wb-text) 5%, transparent);
+  }
+
+  .avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: color-mix(in srgb, var(--wb-text) 11%, transparent);
+    color: var(--wb-text);
+    font-weight: 650;
+    font-size: 11px;
+    display: grid;
+    place-items: center;
+    letter-spacing: 0.02em;
+  }
+
+  .avatar.avatar-err {
+    background: color-mix(in srgb, var(--wb-danger) 16%, transparent);
+    color: var(--wb-danger);
+  }
+
+  .title {
+    font-weight: 650;
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .err-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--wb-danger);
+    flex-shrink: 0;
+  }
+
+  .chev {
+    color: var(--wb-muted);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+
+  .lib-btn {
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--wb-sep);
+    border-radius: 9px;
+    background: var(--wb-surface);
+    color: var(--wb-muted);
+    font-size: 12.5px;
+    font-weight: 550;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    cursor: pointer;
+    flex-shrink: 0;
+    white-space: nowrap;
+    transition:
+      color 0.14s,
+      background 0.14s,
+      border-color 0.14s;
+  }
+
+  .lib-btn:hover {
+    color: var(--wb-text);
+  }
+
+  .lib-btn.active {
+    color: var(--wb-accent);
+    border-color: color-mix(in srgb, var(--wb-accent) 40%, transparent);
+    background: color-mix(in srgb, var(--wb-accent) 10%, var(--wb-surface));
+  }
+
+  .lib-count {
+    font-size: 11px;
+    font-weight: 650;
+    padding: 1px 5px;
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--wb-text) 8%, transparent);
+    color: var(--wb-text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .inline-alert {
+    padding: 8px 11px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--wb-danger) 10%, var(--wb-surface));
+    border: 1px solid color-mix(in srgb, var(--wb-danger) 24%, transparent);
+    color: var(--wb-danger);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+</style>

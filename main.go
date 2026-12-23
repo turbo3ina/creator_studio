@@ -67,12 +67,18 @@ func main() {
 	} else {
 		slog.Warn("DATABASE_URL не задан, каналы хранятся в памяти")
 	}
+	a.queue, err = openOutbox(ctx, a)
+	if err != nil {
+		slog.Error("Не удалось открыть очередь отложенных публикаций")
+		os.Exit(1)
+	}
+	go a.runOutbox(ctx)
 	a.polling.Store(true)
 	go a.runBotPolling(ctx, studioURL)
 
 	host := "0.0.0.0"
 	srv := &http.Server{Addr: host + ":" + port, Handler: newMux(a),
-		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 90 * time.Second, IdleTimeout: 60 * time.Second}
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

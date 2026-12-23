@@ -1,0 +1,258 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"mime/multipart"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+)
+
+type entity struct {
+	Type     string `json:"type"`
+	Offset   int    `json:"offset"`
+	Length   int    `json:"length"`
+	URL      string `json:"url,omitempty"`
+	Language string `json:"language,omitempty"`
+}
+type linkButton struct {
+	Text  string `json:"text"`
+	URL   string `json:"url"`
+	Style string `json:"style,omitempty"`
+}
+type photo struct {
+	Base64  []byte
+	Spoiler bool
+}
+type publication struct {
+	ChatID   int64
+	Text     string
+	Entities []entity
+	Button   *linkButton
+	Images   []photo
+	Options  struct {
+		Silent      bool `json:"disable_notification"`
+		Protect     bool `json:"protect_content"`
+		HidePreview bool `json:"disable_web_page_preview"`
+	}
+	RequestKey string
+	Due        int64
+}
+
+var requestKeyPattern = regexp.MustCompile("^[0-9a-f]{32}$")
+
+func validLink(s string) bool {
+	u, e := url.Parse(s)
+	return e == nil && u.Hostname() != "" && (u.Scheme == "https" || u.Scheme == "http") && u.User == nil
+}
+
+func (p *publication) validate() string {
+	if !requestKeyPattern.MatchString(p.RequestKey) || p.ChatID == 0 {
+		return "Проверьте получателя."
+	}
+	return p.validateContent()
+}
+func (p *publication) validateContent() string {
+	n := utf16Len(p.Text)
+	if n > 4096 || len(p.Images) > 10 || (len(p.Images) == 0 && strings.TrimSpace(p.Text) == "") {
+		return "Проверьте текст, вложения и получателя."
+	}
+	if p.Due != 0 && p.Due <= time.Now().UnixMilli() {
+		return "Выберите время в будущем."
+	}
+	if b := p.Button; b != nil {
+		if len(p.Images) > 1 || strings.TrimSpace(b.Text) == "" || !validLink(b.URL) {
+			return "Проверьте кнопку и ссылку."
+		}
+		switch b.Style {
+		case "", "success", "danger", "primary":
+		default:
+			return "Некорректный цвет кнопки."
+		}
+	}
+	for _, e := range p.Entities {
+		if e.Offset < 0 || e.Length < 1 || e.Offset > n || e.Length > n-e.Offset {
+			return "Проверьте границы форматирования."
+		}
+		switch e.Type {
+		case "bold", "italic", "underline", "strikethrough", "spoiler", "code", "pre", "blockquote", "expandable_blockquote":
+		case "text_link":
+			if !validLink(e.URL) {
+				return "Некорректная ссылка."
+			}
+		default:
+			return "Неизвестный формат текста."
+		}
+	}
+	total := 0
+	for _, im := range p.Images {
+		total += len(im.Base64)
+		switch http.DetectContentType(im.Base64) {
+		case "image/jpeg", "image/png", "image/webp", "image/gif":
+		default:
+			return "Используйте JPEG, PNG, GIF или WebP."
+		}
+	}
+	if total > 50<<20 {
+		return "Общий размер фото превышает 50 МиБ."
+	}
+	return ""
+}
+
+func (a *api) post(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Launch string
+		publication
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 68<<20)
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeJSON(w, 400, params{"reason": "Проверьте данные поста и размер фото (до 50 МиБ)."})
+		return
+	}
+	if in.Launch == "" {
+		writeJSON(w, 401, params{})
+		return
+	}
+	ctx := r.Context()
+	user, ok := a.verifyLaunch(ctx, w, in.Launch)
+	if !ok {
+		return
+	}
+	if reason := in.validate(); reason != "" {
+		writeJSON(w, 422, params{"reason": reason})
+		return
+	}
+	uid := user.User.ID
+	ch := a.store.activeChannel(in.ChatID)
+	if !ch && !a.store.hasGroup(uid, in.ChatID) {
+		writeJSON(w, 403, params{"reason": "Чат недоступен"})
+		return
+	}
+	if err := a.checkPost(ctx, uid, in.ChatID, ch); err != nil {
+		writeJSON(w, 403, params{"reason": err.Error()})
+		return
+	}
+	if in.Due > 0 {
+		if a.queue == nil || a.queue.add(ctx, uid, ch, in.publication) != nil {
+			writeJSON(w, 503, params{"reason": "Не удалось поставить в очередь. Проверьте раздел «Отложенные»."})
+			return
+		}
+		writeJSON(w, 200, params{"scheduled": true})
+		return
+	}
+	id, err := a.bot.deliver(ctx, &in.publication)
+	if err != nil {
+		writeJSON(w, 502, params{"reason": err.Error()})
+		return
+	}
+	writeJSON(w, 200, params{"messageId": id})
+}
+
+func (a *api) checkPost(ctx context.Context, uid, id int64, ch bool) error {
+	ok, err := a.bot.mayPublish(ctx, id, uid, ch)
+	if err != nil {
+		return errors.New("Не удалось проверить доступ в WB Chat")
+	}
+	if !ok {
+		return errors.New("Нет права на публикацию в этом чате")
+	}
+	return nil
+}
+
+type receipt struct {
+	ID int64 `json:"message_id"`
+}
+
+func (b *botClient) deliver(ctx context.Context, p *publication) (int64, error) {
+	fields := params{"chat_id": p.ChatID, "request_key": p.RequestKey, "disable_notification": p.Options.Silent, "protect_content": p.Options.Protect}
+	if p.Button != nil {
+		fields["reply_markup"] = params{"inline_keyboard": [][]*linkButton{{p.Button}}}
+	}
+	var result receipt
+	var err error
+	if len(p.Images) == 0 {
+		fields["text"] = p.Text
+		fields["disable_web_page_preview"] = p.Options.HidePreview
+		if len(p.Entities) > 0 {
+			fields["entities"] = p.Entities
+		}
+		err = b.call(ctx, "sendMessage", fields, &result)
+	} else {
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		album := len(p.Images) > 1
+		method := "sendPhoto"
+		var media []params
+		for i, image := range p.Images {
+			key := "photo"
+			entry := fields
+			if album {
+				method = "sendMediaGroup"
+				key = fmt.Sprintf("image%d", i)
+				entry = params{"type": "photo", "media": "attach://" + key}
+				media = append(media, entry)
+			}
+			entry["has_spoiler"] = image.Spoiler
+			if i == 0 && p.Text != "" {
+				entry["caption"] = p.Text
+				if len(p.Entities) > 0 {
+					entry["caption_entities"] = p.Entities
+				}
+			}
+			ext := strings.TrimPrefix(http.DetectContentType(image.Base64), "image/")
+			part, e := writer.CreateFormFile(key, key+"."+ext)
+			if e != nil {
+				return 0, e
+			}
+			if _, e = part.Write(image.Base64); e != nil {
+				return 0, e
+			}
+		}
+		if album {
+			fields["media"] = media
+		}
+		for k, v := range fields {
+			s, ok := v.(string)
+			if !ok {
+				data, e := json.Marshal(v)
+				if e != nil {
+					return 0, e
+				}
+				s = string(data)
+			}
+			if e := writer.WriteField(k, s); e != nil {
+				return 0, e
+			}
+		}
+		if e := writer.Close(); e != nil {
+			return 0, e
+		}
+		req, e := http.NewRequestWithContext(ctx, "POST", b.endpoint+method, &body)
+		if e != nil {
+			return 0, errors.New("Ошибка адреса WB Chat")
+		}
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		if album {
+			var group []receipt
+			err = b.execute(req, &group)
+			if len(group) > 0 {
+				result = group[0]
+			}
+		} else {
+			err = b.execute(req, &result)
+		}
+	}
+	if err != nil {
+		return 0, err
+	}
+	if result.ID == 0 {
+		return 0, errors.New("WB Chat не вернул номер сообщения. Проверьте чат.")
+	}
+	return result.ID, nil
+}

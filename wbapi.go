@@ -51,6 +51,11 @@ func (b *botClient) call(ctx context.Context, method string, input params, resul
 		return errors.New("ошибка адреса WB Chat")
 	}
 	req.Header.Set("Content-Type", "application/json")
+	return b.execute(req, result)
+}
+
+func (b *botClient) execute(req *http.Request, result any) error {
+	ctx := req.Context()
 	res, err := b.http.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {

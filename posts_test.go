@@ -1,0 +1,163 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+)
+
+const samplePost = `{"launch":"demo","chatId":-500,"text":"Пост","requestKey":"0123456789abcdef0123456789abcdef","entities":[{"type":"bold","offset":0,"length":4}],"options":{"disable_notification":true,"disable_web_page_preview":true,"protect_content":true},"button":{"text":"Читать","url":"https://example.org","style":"success"}}`
+
+func TestFormattedPublication(t *testing.T) {
+	base, s, store := newTestAPI(t)
+	scriptLaunch(s, 42, "Автор", false, "")
+	allowChat(s, store)
+	s.ScriptOK("sendMessage", params{"message_id": 713})
+	code, body := postJSON(t, base+"/api/posts", samplePost)
+	if code != 200 || !strings.Contains(body, "713") {
+		t.Fatal(code, body)
+	}
+	m := s.requests("sendMessage")[0]
+	if m["entities"] == nil || m["reply_markup"] == nil || m["parse_mode"] != nil || m["protect_content"] != true || m["disable_notification"] != true || m["disable_web_page_preview"] != true {
+		t.Fatal(m)
+	}
+	for _, bad := range []string{strings.Replace(samplePost, "https:", "javascript:", 1), strings.Replace(samplePost, "length\":4", "length\":5", 1)} {
+		scriptLaunch(s, 42, "Автор", false, "")
+		if c, _ := postJSON(t, base+"/api/posts", bad); c != 422 {
+			t.Fatal(c)
+		}
+	}
+}
+
+func TestStudioMedia(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseMultipartForm(1 << 20); err != nil {
+			t.Error(err)
+			return
+		}
+		if r.FormValue("request_key") == "" {
+			t.Error("missing key")
+		}
+		switch r.URL.Path {
+		case "/sendPhoto":
+			if len(r.MultipartForm.File["photo"]) != 1 || r.FormValue("has_spoiler") != "true" || r.FormValue("caption_entities") == "" || r.FormValue("reply_markup") == "" {
+				t.Error(r.MultipartForm)
+			}
+			w.Write([]byte(`{"ok":true,"result":{"message_id":1}}`))
+		case "/sendMediaGroup":
+			var media []params
+			if len(r.MultipartForm.File) != 2 || json.Unmarshal([]byte(r.FormValue("media")), &media) != nil || len(media) != 2 || media[0]["caption"] != "Пост" || media[1]["caption"] != nil || media[1]["media"] != "attach://image1" {
+				t.Error(r.MultipartForm)
+			}
+			w.Write([]byte(`{"ok":true,"result":[{"message_id":2},{"message_id":3}]}`))
+		default:
+			t.Error(r.URL.Path)
+		}
+	}))
+	defer server.Close()
+	b := botClient{endpoint: server.URL + "/", http: server.Client()}
+	var p publication
+	if err := json.Unmarshal([]byte(samplePost), &p); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 2; i++ {
+		p.Images = append(p.Images, photo{[]byte("\x89PNG\r\n\x1a\n"), true})
+		if i == 2 {
+			p.Button = nil
+		}
+		if id, err := b.deliver(t.Context(), &p); err != nil || id != int64(i) {
+			t.Fatal(id, err)
+		}
+	}
+}
+
+func TestOutboxRestart(t *testing.T) {
+	t.Run("disk", func(t *testing.T) { checkQueue(t, "") })
+	if dsn := os.Getenv("STUDIO_TEST_DATABASE_URL"); dsn != "" {
+		t.Run("postgres", func(t *testing.T) { checkQueue(t, dsn) })
+	}
+}
+
+func checkQueue(t *testing.T, dsn string) {
+	t.Setenv("STUDIO_OUTBOX_DIR", t.TempDir())
+	s, b := fakeChat(t)
+	b.id = time.Now().UnixNano()
+	a := &api{store: NewChatStore(), bot: b}
+	ctx := context.Background()
+	if dsn != "" {
+		if err := a.store.connectChannels(ctx, dsn, b.id); err != nil {
+			t.Fatal(err)
+		}
+		defer a.store.db.pool.Close()
+		defer a.store.db.pool.Exec(ctx, "DELETE FROM studio_outbox WHERE bot_id=$1", b.id)
+	}
+	reopen := func() {
+		q, err := openOutbox(ctx, a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.queue = q
+	}
+	reopen()
+	srv := httptest.NewServer(newMux(a))
+	defer srv.Close()
+	now := time.Now()
+	var data params
+	json.Unmarshal([]byte(samplePost), &data)
+	data["due"] = now.Add(time.Hour).UnixMilli()
+	submit := func(key string) {
+		data["requestKey"] = key
+		raw, _ := json.Marshal(data)
+		scriptLaunch(s, 42, "Автор", false, "")
+		allowChat(s, a.store)
+		if c, msg := postJSON(t, srv.URL+"/api/posts", string(raw)); c != 200 {
+			t.Fatal(c, msg)
+		}
+	}
+	key := strings.Repeat("a", 32)
+	submit(key)
+	reopen()
+	a.sendDue(ctx, now)
+	if s.Served("sendMessage") != 0 {
+		t.Fatal("too early")
+	}
+	scriptLaunch(s, 55, "Другой", false, "")
+	if c, msg := postJSON(t, srv.URL+"/api/scheduled", `{"launch":"x"}`); c != 200 || strings.Contains(msg, key) {
+		t.Fatal(c, msg)
+	}
+	cancel := func(user int64, want int) {
+		scriptLaunch(s, user, "Автор", false, "")
+		if c, _ := postJSON(t, srv.URL+"/api/cancel", `{"launch":"x","jobKey":"`+key+`"}`); c != want {
+			t.Fatal(c)
+		}
+	}
+	cancel(55, 409)
+	cancel(42, 200)
+	reopen()
+	if len(a.queue.jobs) != 0 {
+		t.Fatal("cancel failed")
+	}
+	submit(key)
+	reopen()
+	allowChat(s, a.store)
+	s.ScriptOK("sendMessage", params{"message_id": 500})
+	a.sendDue(ctx, now.Add(2*time.Hour))
+	reopen()
+	a.sendDue(ctx, now.Add(3*time.Hour))
+	if s.Served("sendMessage") != 1 || a.queue.jobs[key].Message != 500 {
+		t.Fatal(a.queue.jobs)
+	}
+	key = strings.Repeat("b", 32)
+	submit(key)
+	s.ScriptOK("getChat", params{"id": -500, "type": "supergroup"})
+	s.ScriptOK("getChatMember", params{"user": params{"id": 42}, "status": "left"})
+	a.sendDue(ctx, now.Add(2*time.Hour))
+	if s.Served("sendMessage") != 1 || a.queue.jobs[key].State != "failed" {
+		t.Fatal("permissions not rechecked")
+	}
+}

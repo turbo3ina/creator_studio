@@ -1,0 +1,182 @@
+<script lang="ts">
+  import type { Snippet } from "svelte";
+  import { Drawer } from "vaul-svelte";
+  import X from "@lucide/svelte/icons/x";
+
+  let {
+    open = $bindable(false),
+    title = "",
+    subtitle = "",
+    onClose,
+    children,
+    footer,
+  }: {
+    open: boolean;
+    title: string;
+    subtitle?: string;
+    onClose?: () => void;
+    children: Snippet;
+    footer?: Snippet;
+  } = $props();
+
+  function handleOpenChange(next: boolean) {
+    open = next;
+    if (!next) onClose?.();
+  }
+</script>
+
+<Drawer.Root
+  bind:open
+  onOpenChange={handleOpenChange}
+  shouldScaleBackground={false}
+>
+  <Drawer.Portal>
+    <Drawer.Overlay class="bs-overlay" />
+    <Drawer.Content class="bs-content">
+      <div class="bs-handle-wrap">
+        <Drawer.Handle class="bs-handle" />
+      </div>
+
+      <div class="bs-head">
+        <div class="bs-head-text">
+          <Drawer.Title class="bs-title">{title}</Drawer.Title>
+          {#if subtitle}
+            <Drawer.Description class="bs-sub">{subtitle}</Drawer.Description>
+          {/if}
+        </div>
+        <Drawer.Close class="bs-close" aria-label="Закрыть">
+          <X size={16} strokeWidth={2} />
+        </Drawer.Close>
+      </div>
+
+      <div class="bs-body">
+        {@render children()}
+      </div>
+
+      {#if footer}
+        <div class="bs-footer">
+          {@render footer()}
+        </div>
+      {/if}
+    </Drawer.Content>
+  </Drawer.Portal>
+</Drawer.Root>
+
+<style>
+  :global(.bs-overlay) {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    background: rgba(10, 9, 16, 0.54);
+    backdrop-filter: blur(2px);
+  }
+
+  :global(.bs-content) {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 71;
+    margin: 0 auto;
+    width: 100%;
+    max-width: 520px;
+    max-height: 86dvh;
+    background: var(--wb-surface);
+    color: var(--wb-text);
+    border: 1px solid var(--wb-sep);
+    border-bottom: 0;
+    border-radius: 18px 18px 0 0;
+    box-shadow: var(--wb-shadow-md);
+    display: flex;
+    flex-direction: column;
+    outline: none;
+    padding-bottom: var(--chat-safe-area-inset-bottom, 0px);
+  }
+
+  :global(.bs-content input),
+  :global(.bs-content textarea) {
+    user-select: text !important;
+  }
+
+  .bs-handle-wrap {
+    padding: 9px 0 4px;
+    display: flex;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  :global(.bs-handle) {
+    width: 36px !important;
+    height: 4px !important;
+    border-radius: 99px !important;
+    background: color-mix(in srgb, var(--wb-muted) 42%, transparent) !important;
+  }
+
+  .bs-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 4px 16px 12px;
+    border-bottom: 1px solid var(--wb-sep);
+    flex-shrink: 0;
+  }
+
+  .bs-head-text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  :global(.bs-title) {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 650;
+    line-height: 1.3;
+    color: var(--wb-text);
+  }
+
+  :global(.bs-sub) {
+    margin: 0;
+    font-size: 12px;
+    color: var(--wb-muted);
+    line-height: 1.35;
+  }
+
+  :global(.bs-close) {
+    border: 0;
+    background: color-mix(in srgb, var(--wb-text) 7%, transparent);
+    color: var(--wb-muted);
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition:
+      background 0.14s,
+      color 0.14s;
+  }
+
+  :global(.bs-close:hover) {
+    background: color-mix(in srgb, var(--wb-text) 12%, transparent);
+    color: var(--wb-text);
+  }
+
+  .bs-body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 14px 16px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .bs-footer {
+    padding: 10px 16px 14px;
+    border-top: 1px solid var(--wb-sep);
+    flex-shrink: 0;
+  }
+</style>

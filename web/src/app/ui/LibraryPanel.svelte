@@ -1,0 +1,408 @@
+<script lang="ts">
+  import { postGoJson } from "../../shared/api/httpApi";
+  type Job = {
+    key: string;
+    chat: number;
+    due: number;
+    text: string;
+    photos: number;
+    state: string;
+    message?: number;
+    reason?: string;
+    finished?: number;
+  };
+  let jobs = $state<Job[]>([]);
+  let error = $state("");
+  let waiting = $state(true);
+  let version = 0;
+  async function refresh() {
+    const token = ++version;
+    try {
+      const data = await postGoJson<{ items: Job[] }>("/api/scheduled", {});
+      if (token === version) {
+        jobs = data.items;
+        error = "";
+      }
+    } catch (e) {
+      if (token === version) error = String(e);
+    } finally {
+      if (token === version) waiting = false;
+    }
+  }
+  async function cancel(job: Job) {
+    try {
+      await postGoJson("/api/cancel", { jobKey: job.key });
+      await refresh();
+    } catch (e) {
+      error = String(e);
+    }
+  }
+  $effect(() => {
+    if (section !== "scheduled" && section !== "history") return;
+    void refresh();
+    const timer = setInterval(() => {
+      if (!document.hidden) void refresh();
+    }, 15000);
+    return () => {
+      clearInterval(timer);
+      version++;
+    };
+  });
+  import type { LibrarySection } from "../model/studioStore.svelte";
+  import type {
+    PublishedPost,
+    StudioChannel,
+    StudioDraft,
+  } from "../../shared/types/studio";
+  import type { PostTemplate } from "../../features/templates/templatesStore";
+  import TemplatesPanel from "../../features/templates/TemplatesPanel.svelte";
+
+  let {
+    section = $bindable<LibrarySection>("drafts"),
+    drafts = [],
+    posts = [],
+    channels = [],
+    templates = [],
+    canSaveCurrentTemplate = false,
+    onClose,
+    onNewPost,
+    onOpenDraft,
+    onDeleteDraft,
+    onUseTemplate,
+    onDeleteTemplate,
+    onCreateTemplate,
+  }: {
+    section: LibrarySection;
+    drafts: StudioDraft[];
+    posts: PublishedPost[];
+    channels: StudioChannel[];
+    templates: PostTemplate[];
+    canSaveCurrentTemplate: boolean;
+    onClose: () => void;
+    onNewPost: () => void;
+    onOpenDraft: (draft: StudioDraft) => void;
+    onDeleteDraft: (id: string) => void;
+    onUseTemplate: (tpl: PostTemplate) => void;
+    onDeleteTemplate: (id: string) => void;
+    onCreateTemplate: (input: {
+      name: string;
+      category: string;
+      description: string;
+    }) => void;
+  } = $props();
+
+  function channelName(id: number | null): string {
+    if (id === null) return "Без канала";
+    return channels.find((c) => c.id === id)?.title || `Канал ${id}`;
+  }
+
+  function fmtDate(ts: number): string {
+    return new Date(ts).toLocaleString("ru-RU", {
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+</script>
+
+<div class="lib-wrap">
+  <div class="lib-head">
+    <button type="button" class="back-btn" onclick={onClose}>
+      ← К редактору
+    </button>
+    <button type="button" class="new-btn" onclick={onNewPost}>
+      + Новый пост
+    </button>
+  </div>
+
+  <div class="lib-seg" role="tablist" aria-label="Разделы библиотеки">
+    <button
+      type="button"
+      role="tab"
+      aria-selected={section === "drafts"}
+      class={["seg-btn", section === "drafts" && "active"]}
+      onclick={() => (section = "drafts")}
+    >
+      Черновики{#if drafts.length > 0}&nbsp;· {drafts.length}{/if}
+    </button>
+    <button
+      type="button"
+      role="tab"
+      aria-selected={section === "templates"}
+      class={["seg-btn", section === "templates" && "active"]}
+      onclick={() => (section = "templates")}
+    >
+      Шаблоны
+    </button>
+    <button
+      type="button"
+      role="tab"
+      aria-selected={section === "history"}
+      class={["seg-btn", section === "history" && "active"]}
+      onclick={() => (section = "history")}
+    >
+      История
+    </button>
+    <button
+      role="tab"
+      class={["seg-btn", section === "scheduled" && "active"]}
+      aria-selected={section === "scheduled"}
+      onclick={() => (section = "scheduled")}>Отложенные</button
+    >
+  </div>
+
+  {#if error && (section === "scheduled" || section === "history")}<div
+      role="alert"
+    >
+      {error}
+    </div>{/if}
+  {#if section === "scheduled"}
+    <div class="list">
+      {#each jobs.filter((j) => j.state !== "sent") as j (j.key)}
+        <article class="card">
+          <div class="card-top">
+            <strong>{channelName(j.chat)}</strong>{new Date(
+              j.due,
+            ).toLocaleString("ru-RU")}
+          </div>
+          <div class="card-text">
+            {j.text}
+            {j.photos ? " · Фото " + j.photos : ""}
+          </div>
+          {#if j.state === "pending"}<button
+              class="btn-del"
+              onclick={() => cancel(j)}>Отменить публикацию</button
+            >
+          {:else if j.state === "sending"}Отправляем…
+          {:else}<span role="alert">Не отправлено · {j.reason}</span>{/if}
+        </article>
+      {:else}<div class="empty">
+          {waiting ? "Загрузка…" : "Нет отложенных постов"}
+        </div>{/each}
+      <button class="btn-open" onclick={refresh}>Обновить</button>
+    </div>
+  {:else if section === "drafts"}
+    <div class="list">
+      {#if drafts.length === 0}
+        <div class="empty">Сохранённых черновиков пока нет.</div>
+      {:else}
+        {#each drafts as d (d.id)}
+          <article class="card">
+            <div class="card-top">
+              <span class="ch-tag">{channelName(d.channelId)}</span>
+              <span>{fmtDate(d.updatedAt)}</span>
+            </div>
+            <div class="card-text">
+              {d.text || d.markup || "(пустой черновик)"}
+            </div>
+            <div class="card-actions">
+              <button
+                type="button"
+                class="btn-open"
+                onclick={() => onOpenDraft(d)}
+              >
+                Открыть
+              </button>
+              <button
+                type="button"
+                class="btn-del"
+                onclick={() => onDeleteDraft(d.id)}
+              >
+                Удалить
+              </button>
+            </div>
+          </article>
+        {/each}
+      {/if}
+    </div>
+  {:else if section === "templates"}
+    <TemplatesPanel
+      {templates}
+      canSaveCurrent={canSaveCurrentTemplate}
+      {onUseTemplate}
+      {onDeleteTemplate}
+      {onCreateTemplate}
+    />
+  {:else}
+    <div class="list">
+      {#each jobs.filter((j) => j.state === "sent").reverse() as j (j.key)}
+        <article class="card">
+          <div class="card-top">
+            <strong>{channelName(j.chat)} · #{j.message}</strong>{fmtDate(
+              j.finished || j.due,
+            )}
+          </div>
+          <div class="card-text">{j.text || "Фото"} · По расписанию</div>
+        </article>
+      {/each}
+      {#if posts.length === 0 && !jobs.some((j) => j.state === "sent")}
+        <div class="empty">Опубликованных постов пока нет.</div>
+      {:else}
+        {#each posts as p (p.id)}
+          <article class="card">
+            <div class="card-top">
+              <span class="ch-tag">
+                <strong>{p.channelTitle}</strong>{#if p.messageId}
+                  · #{p.messageId}{/if}
+                {#if p.mediaCount}
+                  · {p.mediaCount} фото
+                {/if}
+              </span>
+              <span>{fmtDate(p.publishedAt)}</span>
+            </div>
+            <div class="card-text">
+              {p.text || `(медиа-пост: ${p.mediaCount || 1} фото)`}
+            </div>
+          </article>
+        {/each}
+      {/if}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .lib-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .lib-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .back-btn {
+    border: 0;
+    background: transparent;
+    color: var(--wb-muted);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 5px 4px;
+    cursor: pointer;
+  }
+
+  .back-btn:hover {
+    color: var(--wb-text);
+  }
+
+  .new-btn {
+    border: 1px solid var(--wb-sep);
+    background: var(--wb-surface);
+    color: var(--wb-text);
+    border-radius: 9px;
+    padding: 6px 11px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .lib-seg {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 3px;
+    padding: 3px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--wb-text) 6%, transparent);
+  }
+
+  @media (max-width: 520px) {
+    .lib-seg {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+  .seg-btn {
+    border: 0;
+    background: transparent;
+    color: var(--wb-muted);
+    font-weight: 600;
+    font-size: 12.5px;
+    padding: 6.5px 6px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+
+  .seg-btn.active {
+    background: var(--wb-surface);
+    color: var(--wb-text);
+  }
+
+  .list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .empty {
+    background: var(--wb-surface);
+    border: 1px solid var(--wb-sep);
+    border-radius: var(--wb-radius-md);
+    padding: 22px 14px;
+    text-align: center;
+    color: var(--wb-muted);
+    font-size: 13px;
+  }
+
+  .card {
+    background: var(--wb-surface);
+    border: 1px solid var(--wb-sep);
+    border-radius: var(--wb-radius-md);
+    padding: 11px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .card-top {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--wb-muted);
+  }
+
+  .ch-tag strong {
+    color: var(--wb-text);
+  }
+
+  .card-text {
+    font-size: 13.5px;
+    line-height: 1.45;
+    display: -webkit-box;
+    line-clamp: 3;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    white-space: pre-wrap;
+  }
+
+  .card-actions {
+    display: flex;
+    gap: 7px;
+    margin-top: 2px;
+  }
+
+  .btn-open,
+  .btn-del {
+    border-radius: 8px;
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .btn-open {
+    border: 0;
+    background: color-mix(in srgb, var(--wb-accent) 15%, transparent);
+    color: var(--wb-accent);
+  }
+
+  .btn-del {
+    border: 1px solid var(--wb-sep);
+    background: transparent;
+    color: var(--wb-muted);
+  }
+</style>

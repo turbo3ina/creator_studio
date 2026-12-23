@@ -6,7 +6,20 @@
 <title>Студия автора · WB Chat</title>
 <script src="/chat-page.js"></script>
 <style>
-main{--paper:light-dark(#fff,#222129);--ink:light-dark(#201e28,#f8f6ff);--quiet:light-dark(#6b6678,#b8b4c6);--edge:light-dark(#e8e5ec,#3b3945);--mist:light-dark(#f1eff5,#302e38);--page:light-dark(#f5f4f8,#16151b);--brand:light-dark(#8024cb,#a657ed);--label:light-dark(#8024cb,#d6a4ff);--chosen:light-dark(#eee4fa,#39274b);position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;width:100%;max-width:640px;min-height:100vh;min-height:100dvh;margin:auto;background:var(--paper);color:var(--ink);font:14px/1.45 system-ui,sans-serif;letter-spacing:-.15px;}
+body{
+  --paper:light-dark(#fff,#1f1c26);
+  --ink:light-dark(#181620,#f0edf6);
+  --quiet:light-dark(#716b82,#b6aec9);
+  --edge:light-dark(#18142617,#ffffff1a);
+  --mist:color-mix(in srgb,var(--ink) 6%,var(--page));
+  --page:light-dark(#f5f4f8,#16141b);
+  --brand:light-dark(#9b4de0,#a855f7);
+  --label:light-dark(#7c3aed,#c084fc);
+  --chosen:color-mix(in srgb,var(--brand) 9%,var(--paper));
+  margin:0;background:var(--page);color:var(--ink);
+  font:14px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Inter,sans-serif;
+}
+main{width:100%;max-width:980px;margin:auto}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 :is(select,button,textarea){margin:0;padding:0;appearance:none;background:none;border:0;color:inherit;font:inherit;min-width:0;box-shadow:none}
@@ -14,17 +27,21 @@ button{display:flex;align-items:center;justify-content:center;gap:7px;min-height
 button:disabled{opacity:.45}
 svg{width:18px;height:18px;flex-shrink:0}
 .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.workspace{display:flex;flex-direction:column;padding:max(16px,env(safe-area-inset-top)) 18px max(16px,env(safe-area-inset-bottom));flex:1;min-height:0}
-.word{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700;letter-spacing:-.65px}
-.mark{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:linear-gradient(140deg,#ee16a9,#6821ce);color:white}
-.destination{margin:14px 0 6px;display:flex;align-items:center;gap:8px}
-.picker,#refresh{background:var(--page);border:1px solid var(--edge);border-radius:12px;color:var(--label)}
-.picker{flex:1;justify-content:flex-start;gap:10px;padding:0 13px;min-height:48px;font-size:15px}
+.workspace{
+  display:flex;flex-direction:column;gap:10px;height:100vh;height:100dvh;min-height:360px;
+  padding:calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+}
+.word{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:650}
+.workspace:has(#target:not([hidden])) .word{display:none}
+.mark{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--chosen);color:var(--label)}
+.destination{display:flex;align-items:center;gap:8px}
+.picker{flex:1;justify-content:flex-start;gap:8px;padding:0 2px;font-weight:650;min-height:36px}
+.chevron{color:var(--quiet)}
 .picker[aria-expanded=true]{border-color:var(--brand);box-shadow:0 0 0 3px var(--chosen);background:var(--paper)}
 .picker[aria-expanded=true] .chevron{transform:rotate(180deg)}
 .picker svg{width:20px;height:20px}
-#destinationName{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
-#refresh{width:48px;height:48px}
+#destinationName{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+#refresh{background:var(--paper);border:1px solid var(--edge);color:var(--quiet);width:40px;min-height:36px;border-radius:9px}
 #refresh[aria-busy=true] svg{animation:spin .85s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 #channelHint{color:var(--quiet);font-size:12px;overflow-wrap:anywhere}
@@ -33,55 +50,70 @@ svg{width:18px;height:18px;flex-shrink:0}
 #confirmPost .primary{min-width:132px}
 small,.hint{color:var(--quiet);font-size:13px}
 option{background:var(--paper)}
-.nav{display:flex;border-bottom:1px solid var(--edge);gap:22px}
-.nav button{color:var(--quiet);border-bottom:2px solid transparent;border-radius:0}
-.nav [aria-pressed=true]{color:var(--label);border-color:var(--brand)}
-.draft,.post{flex:1 1 180px;min-height:160px;width:100%;font-size:16px;line-height:1.58;resize:none;padding:18px 0;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere}
-.tools{flex-wrap:wrap;border-top:1px solid var(--edge);margin-bottom:10px;padding-top:5px}
-.trigger,.undo{color:var(--label);font-size:13px}
-.primary{width:100%;background:var(--brand);color:light-dark(white,#16151b);height:47px;font-size:15px;font-weight:600}
-.drawer{background:var(--paper);width:100%;border-radius:22px 22px 0 0;padding:0 16px 16px;box-shadow:0 -6px 26px #27134312;padding-bottom:max(16px,env(safe-area-inset-bottom));}
+.nav,.switcher{display:flex;padding:3px;border-radius:11px;background:var(--mist)}
+.nav button,.switcher button{flex:1;color:var(--quiet);border-radius:8px;font-size:13px;min-height:32px}
+.nav [aria-pressed=true],.switcher [aria-pressed=true]{color:var(--ink);background:var(--paper)}
+.panes{display:grid;grid-template-rows:minmax(150px,1fr) auto;grid-template-columns:minmax(0,1fr);flex:1;min-height:200px}
+.draft,.tools,.post{background:var(--paper);border:1px solid var(--edge);min-width:0}
+.draft{width:100%;min-height:0;resize:none;font-size:16px;line-height:1.55;border-radius:14px 14px 0 0;padding:14px;border-bottom:0}
+.draft::placeholder{color:var(--quiet)}
+.tools{flex-wrap:wrap;border-radius:0 0 14px 14px;padding:0 12px;min-height:45px}
+.trigger,.undo{font-size:13px;color:var(--quiet)}
+.undo{color:var(--label)}
+.num{margin-left:auto;font-size:12px}
+.post{min-height:0;overflow:auto;background:light-dark(#eeedf2,#141219);border-radius:14px;overflow-wrap:anywhere}
+.post:not([hidden]){border-radius:14px 14px 0 0;border-bottom:0}
+.author{display:flex;align-items:center;gap:8px;background:light-dark(#f7f6fa,#1b1923);padding:10px 12px;border-bottom:1px solid var(--edge);font-size:13px}
+#copy{white-space:pre-wrap;background:var(--paper);width:fit-content;max-width:90%;margin:16px 12px;padding:12px 14px;border-radius:14px 14px 14px 4px;line-height:1.55}
+@media(min-width:820px){
+  /* В режиме редактирования текст предпросмотра уже обновляется при вводе. */
+  .panes:has(.draft:not([hidden])){grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);column-gap:12px}
+  .panes .post[hidden]{display:block!important;grid-column:2;grid-row:1/3}
+}
+.primary,.generate{width:100%;background:var(--brand);color:white;min-height:46px;font-size:14.5px;font-weight:650;border-radius:12px}
+.drawer{background:var(--paper);width:100%;padding:0 16px max(16px,env(safe-area-inset-bottom))}
+#confirmTitle{margin:0;padding:18px 0 10px}
+#confirmPost button[value=cancel],.back{border:1px solid var(--edge)}
 
 .grip{padding-top:5px;touch-action:none;cursor:grab}
 .grip:before{content:"";display:block;margin:4px auto 0;width:38px;height:4px;border-radius:4px;background:color-mix(in srgb,var(--quiet) 32%,transparent)}
 .caption{display:flex;align-items:center;gap:8px;font-weight:650;font-size:16px}
 .caption svg,.trigger svg{color:var(--label)}
 .collapse{width:44px;color:var(--quiet);margin-right:-10px}
-.switcher{display:grid;grid-template-columns:1fr 1.27fr 1.1fr;border-radius:13px;padding:4px;background:var(--mist);margin:6px 0 12px}
-.switcher button{min-height:44px;font-size:13px;color:var(--quiet);border-radius:10px}
-.switcher button[aria-pressed=true]{background:var(--paper);color:var(--ink);box-shadow:0 1px 4px #25173516,0 0 0 1px var(--edge)}
-.picks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.picks button{border:1px solid var(--edge);justify-content:flex-start;padding:0 11px;font-size:13.5px;min-height:44px}
+.switcher{margin:6px 0 12px}
+.switcher button{min-height:38px}
+.switcher [data-group=edit]{flex:1.3}
+.picks{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.picks button{border:1px solid var(--edge);justify-content:flex-start;padding:9px 10px;font-size:12.5px;min-height:46px;border-radius:10px;text-align:left}
 .picks button[data-agent="structure"]{grid-column:1/-1}
 .picks svg{color:var(--quiet);width:17px}
-.picks button[aria-pressed=true],.generate{color:var(--label);background:var(--chosen);border:1px solid var(--brand)}
+.picks button[aria-pressed=true]{color:var(--label);background:var(--chosen);border:1px solid var(--brand)}
 .picks button[aria-pressed=true] svg{color:inherit}
 .hint{margin:12px 0 14px;min-height:38px;line-height:1.45}
 .ask{display:block;font-size:13px;font-weight:550;margin-bottom:7px}
 .prompt,.tone{display:block;border:1px solid var(--edge);background:color-mix(in srgb,var(--page) 60%,var(--paper));padding:11px 12px;border-radius:12px;width:100%;font-size:16px;resize:none;line-height:1.4}
 .prompt::placeholder{color:var(--quiet);font-size:14px}
-.generate{margin-top:12px;width:100%;min-height:46px}
+.generate{margin-top:12px}
 .result{white-space:pre-wrap;overflow-wrap:anywhere;max-height:295px;overflow:auto;background:var(--page);border-radius:13px;padding:14px;font-size:15px;line-height:1.55;margin:10px 0 14px}
 #confirmPost form button{flex:1}
 .back{color:var(--label)}
 .note{font-size:12px;color:var(--quiet);text-align:center;margin:10px 0 0}
-@media(max-width:365px){.drawer{padding-inline:10px}.switcher button{font-size:12px}.picks button{font-size:12.5px;gap:5px;padding:0 6px}.workspace{padding-inline:12px}}
+@media(max-width:365px){.drawer{padding-inline:10px}.switcher button{font-size:12px}.picks button{font-size:12.5px;gap:5px;padding:0 6px}}
 
-body{margin:0;background:light-dark(#f5f4f8,#16151b)}
+
 body:has(dialog[open]){overflow:hidden}
 button,select{cursor:pointer}
 button:disabled{cursor:default}
 button:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
-.draft:focus-visible{outline:none;box-shadow:inset 0 -2px var(--brand)}
-.draft,.post{padding-inline:4px}
-dialog{position:fixed;inset:auto 0 0;width:100%;max-width:640px;max-height:calc(100% - max(12px,env(safe-area-inset-top)));margin:0 auto;padding:0;border:none;border-radius:22px 22px 0 0;background:var(--paper);color:inherit;overscroll-behavior:contain;animation:rise .26s ease-out}
-dialog::backdrop{background:#20152f45}
+.draft:focus-visible{outline:none}
+.panes:has(.draft:focus-visible) :is(.draft,.tools){border-color:color-mix(in srgb,var(--brand) 45%,var(--edge))}
+.actions:not(:has(button:not([hidden]))){display:none}
+dialog{position:fixed;inset:auto 0 0;width:100%;max-width:520px;max-height:calc(100% - max(12px,env(safe-area-inset-top)));margin:0 auto;padding:0;border:none;border-radius:18px 18px 0 0;background:var(--paper);color:inherit;overscroll-behavior:contain;animation:rise .26s ease-out}
+dialog::backdrop{background:rgba(10,9,16,.54)}
 @keyframes rise{from{transform:translateY(100%)}to{transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){dialog{animation:none}}
 
-.num{margin-left:auto}
-.author{font-weight:650;color:var(--label);margin-bottom:12px}
-.avatar{display:inline-grid;vertical-align:middle;margin-right:8px;border-radius:50%}
+
 .actions{display:flex;flex-direction:column;gap:8px}
 .actions button{min-height:46px;height:auto;padding:8px}
 
@@ -99,16 +131,16 @@ select.tone{appearance:auto;min-height:44px;font-weight:550}
 #chatSearch::placeholder{color:var(--quiet)}
 #destinationList{overflow-y:auto;overscroll-behavior:contain;padding:4px 8px max(10px,env(safe-area-inset-bottom))}
 #destinationList h3{margin:10px 12px 5px;color:var(--quiet);font-size:12px;font-weight:600}
-.choice{width:100%;gap:11px;min-height:52px;padding:8px 12px;justify-content:flex-start;text-align:left;font-size:15px;font-weight:500;overflow-wrap:anywhere}
-.initials{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;color:white;font-size:13px;font-weight:650;background:linear-gradient(145deg,hsl(var(--hue) 62% 55%),hsl(calc(var(--hue) + 24) 60% 38%))}
-#chatid .initials{width:30px;height:30px;font-size:12px}
+.choice{width:100%;gap:9px;min-height:52px;padding:8px 12px;justify-content:flex-start;text-align:left;font-size:14px;font-weight:500;overflow-wrap:anywhere}
+.initials{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;color:var(--ink);font-size:13px;font-weight:650;background:color-mix(in srgb,var(--ink) 10%,var(--page))}
+#chatid .initials{width:28px;height:28px;font-size:11px}
 .choice[aria-pressed=true]{background:var(--chosen);color:var(--label);font-weight:650}
 .choice[aria-pressed=true]::after{content:"";flex:none;margin:0 4px 4px auto;width:13px;height:7px;border:solid currentColor;border-width:0 0 2px 2px;transform:rotate(-45deg)}
 .choice:focus-visible{outline-offset:-2px}
 #noMatches{text-align:center;color:var(--quiet);margin:20px 8px}
 @media(hover:hover){.choice[aria-pressed=false]:hover,#refresh:hover{background:var(--mist)}}
 @media(min-width:680px),(pointer:fine) and (min-height:450px){
- #destinations{inset:var(--top) auto auto var(--left);width:var(--width);max-width:none;max-height:min(420px,calc(100dvh - var(--top) - 14px));margin:0;border:1px solid var(--edge);border-radius:16px;animation:openMenu .16s ease-out}
+ #destinations{inset:var(--top) auto auto var(--left);width:min(var(--width),520px);max-width:none;max-height:min(420px,calc(100dvh - var(--top) - 14px));margin:0;border:1px solid var(--edge);border-radius:16px;animation:openMenu .16s ease-out}
  #destinations::backdrop{background:transparent}
  .picker-head{display:none}
  .picker-search{margin:12px 12px 0}
@@ -119,10 +151,10 @@ select.tone{appearance:auto;min-height:44px;font-weight:550}
 #review button{flex:1}
 #aiStatus{margin-bottom:12px}
 #aiStatus:focus{outline:none}
-@media(min-width:680px){
-  body{padding:24px}
-  main{min-height:min(780px,calc(100dvh - 48px));border-radius:22px;border:1px solid var(--edge);box-shadow:0 6px 24px #27134306}
-  dialog{bottom:24px;max-height:calc(100% - 48px);border-radius:22px}
+@media(hover:hover){
+  .picks button:hover{border-color:var(--brand)}
+  .trigger:hover,.undo:hover{color:var(--label)}
+  .primary:enabled:hover,.generate:enabled:hover{filter:brightness(.94)}
 }
 </style>
 <main>
@@ -142,13 +174,15 @@ select.tone{appearance:auto;min-height:44px;font-weight:550}
       <div id="channelHint" role="status"></div>
     </div>
     <nav class="nav"><button id="edit" aria-pressed="true">Редактор</button><button id="view" aria-pressed="false">Предпросмотр</button></nav>
-    <textarea class="draft" id="draft" aria-label="Текст поста" placeholder="Напишите или вставьте текст…" maxlength="4096"></textarea>
-    <article class="post" hidden><div class="author"><span class="mark avatar" id="avatar"></span><strong id="name"></strong></div><div id="copy"></div></article>
-    <footer class="row tools">
-      <button class="trigger" id="toggle" aria-expanded="false" aria-haspopup="dialog" aria-controls="assistant" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3Z M19 2v6 M16 5h6"/></svg> Помощник автора</button>
-      <button class="undo" id="undo" aria-label="Отменить правку" hidden>Отменить</button>
-      <small class="num" id="count">0 / 4096</small>
-    </footer>
+    <div class="panes">
+      <textarea class="draft" id="draft" aria-label="Текст поста" placeholder="Напишите или вставьте текст…" maxlength="4096"></textarea>
+      <article class="post" hidden><div class="author"><span class="mark avatar" id="avatar"></span><strong id="name"></strong></div><div id="copy"></div></article>
+      <footer class="row tools">
+        <button class="trigger" id="toggle" aria-expanded="false" aria-haspopup="dialog" aria-controls="assistant" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3Z M19 2v6 M16 5h6"/></svg> Помощник автора</button>
+        <button class="undo" id="undo" aria-label="Отменить правку" hidden>Отменить</button>
+        <small class="num" id="count">0 / 4096</small>
+      </footer>
+    </div>
     <div class="actions">
       <button class="primary" id="publish" hidden disabled>Опубликовать</button>
       <button class="primary" id="action" hidden disabled>Проверить пост</button>

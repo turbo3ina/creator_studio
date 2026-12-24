@@ -26,7 +26,7 @@
     authError?: string;
     onPick: (id: number) => void;
     onRefresh: () => Promise<StudioChannel[]>;
-    onConnected: () => void;
+    onConnected: (chatId?: number) => void;
     onClose: () => void;
   } = $props();
   let connecting = $state<ConnectKind | null>(null);
@@ -73,7 +73,7 @@
         ? await onRefresh().catch(() => first) : first;
       if (!active()) return;
       if (receipt && latest.some(c => c.id === receipt.chatId)) {
-        onConnected();
+        onConnected(receipt.chatId);
       } else if (!receipt) {
         // A delayed or missing event is not proof that a particular chat is connected.
         void onRefresh().catch(() => {});

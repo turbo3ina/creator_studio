@@ -165,3 +165,45 @@ test("confirmed old publication cannot clear edits made while the response was p
     studio.destroy();
   }
 });
+
+test("publish stays enabled without a selected channel, opens channel picker, and resumes publish after pick", async () => {
+  storage.clear();
+  const studio = new StudioStore();
+  studio.channels.applyChannels([{ id: 11, title: "Канал", type: "channel" }]);
+  studio.channels.loading = false;
+  try {
+    // Empty post keeps publish disabled; label stays "Опубликовать"
+    assert.equal(studio.publishBtnLabel, "Опубликовать");
+    assert.equal(studio.canPublishNow, false);
+
+    // With content and no channel selected, publish is NOT disabled
+    studio.composer.text = "Пост без выбранного канала";
+    assert.equal(studio.channels.selectedId, null);
+    assert.equal(studio.canPublishNow, true);
+
+    // Clicking publish opens the same channel picker modal instead of publish confirmation
+    await studio.requestPublish();
+    assert.equal(studio.channelPickerOpen, true);
+    assert.equal(studio.publishSheetOpen, false);
+
+    // Dismissing the picker cancels pending publish
+    studio.closeChannelPicker();
+    assert.equal(studio.channelPickerOpen, false);
+    studio.pickChannel(11);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(studio.channels.selectedId, 11);
+    assert.equal(studio.publishSheetOpen, false);
+
+    // Reset selection, request publish again, and pick channel -> proceeds to publish confirm sheet
+    studio.channels.selectedId = null;
+    await studio.requestPublish();
+    assert.equal(studio.channelPickerOpen, true);
+    studio.pickChannel(11);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(studio.channelPickerOpen, false);
+    assert.equal(studio.channels.selectedId, 11);
+    assert.equal(studio.publishSheetOpen, true);
+  } finally {
+    studio.destroy();
+  }
+});

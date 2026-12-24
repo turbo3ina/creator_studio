@@ -1,9 +1,9 @@
 <script lang="ts">
   import { session, currentOnboarding, saveOnboarding } from "../shared/api/httpApi";
   import {
-    isTourStep,
     normalizeStep,
     shouldAutoShowOnboarding,
+    usesConnectSheet,
     type OnboardingStep,
     type OnboardingStatus,
   } from "../features/onboarding/state";
@@ -30,7 +30,7 @@
   const hostBridge = createHostBridge(studio);
 
   let onboardingStep = $state<OnboardingStep>("connect");
-  let onboardingIncludeConnect = $state(true);
+  let onboardingConnectAsSheet = $state(true);
   let onboardingSaving = $state(false);
 
   function recordOnboarding(status: OnboardingStatus, step: OnboardingStep) {
@@ -38,36 +38,39 @@
       if (status !== "in_progress") studio.toast.show("Знакомство сохранено на устройстве. Повторим синхронизацию при входе.");
     });
   }
-  function openOnboarding(step: OnboardingStep = "connect", includeConnect = true) {
+  function openOnboarding(step: OnboardingStep = "connect", connectAsSheet = true) {
     const normalized = normalizeStep(step, session.canCorrect);
-    if (isTourStep(normalized)) {
-      studio.channelPickerOpen = false;
-      studio.publishSheetOpen = false;
-      studio.ctaSheetOpen = false;
-      studio.adaptation.aiModalOpen = false;
-      studio.adaptation.diffModalOpen = false;
-      if (studio.activeTab !== "editor") studio.activeTab = "editor";
+    const showSheet = usesConnectSheet(normalized, connectAsSheet);
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
     }
+    studio.closeChannelPicker();
+    studio.publishSheetOpen = false;
+    studio.ctaSheetOpen = false;
+    studio.adaptation.aiModalOpen = false;
+    studio.adaptation.diffModalOpen = false;
+    if (!showSheet && studio.activeTab !== "editor") studio.activeTab = "editor";
     onboardingStep = normalized;
-    onboardingIncludeConnect = includeConnect;
+    onboardingConnectAsSheet = connectAsSheet;
     studio.onboardingOpen = true;
-    studio.onboardingSheetOpen = !isTourStep(normalized);
+    studio.onboardingSheetOpen = showSheet;
     void recordOnboarding("in_progress", normalized);
   }
   function openHelpTour() {
     if (studio.onboardingOpen) {
-      void closeOnboarding("skipped");
+      closeOnboarding("skipped");
       return;
     }
-    openOnboarding("editor", false);
+    openOnboarding("connect", false);
   }
   function progressOnboarding(step: OnboardingStep) {
     const normalized = normalizeStep(step, session.canCorrect);
-    if (isTourStep(normalized) && studio.activeTab !== "editor") {
+    const showSheet = usesConnectSheet(normalized, onboardingConnectAsSheet);
+    if (!showSheet && studio.activeTab !== "editor") {
       studio.activeTab = "editor";
     }
     onboardingStep = normalized;
-    studio.onboardingSheetOpen = !isTourStep(normalized);
+    studio.onboardingSheetOpen = showSheet;
     void recordOnboarding("in_progress", normalized);
   }
 
@@ -79,17 +82,22 @@
     return channels;
   }
 
-  function connectionComplete() {
+  function connectionComplete(chatId?: number) {
+    if (chatId != null && studio.channels.selectedId === null) {
+      studio.selectChannel(chatId);
+    }
     studio.toast.show("Канал или группа подключены");
   }
 
-  async function closeOnboarding(status: "completed" | "skipped") {
-    if (onboardingSaving) return;
-    onboardingSaving = true;
-    try { await recordOnboarding(status, status === "completed" ? "library" : onboardingStep); }
-    finally { onboardingSaving = false; }
+  function closeOnboarding(status: "completed" | "skipped") {
+    if (!studio.onboardingOpen) return;
+    const stepToSave = status === "completed" ? "library" : onboardingStep;
     studio.onboardingOpen = false;
     studio.onboardingSheetOpen = false;
+    onboardingSaving = true;
+    void recordOnboarding(status, stepToSave).finally(() => {
+      onboardingSaving = false;
+    });
   }
 
   hostBridge.setupEffects();
@@ -118,10 +126,11 @@
     hasBridge={studio.canInteract}
     draftsCount={studio.drafts.items.length}
     libraryOpen={studio.activeTab === "library"}
-    tourActive={studio.onboardingOpen && isTourStep(onboardingStep)}
+    tourActive={studio.onboardingOpen && !studio.onboardingSheetOpen}
     compact={studio.activeTab !== "editor"}
     bind:modalOpen={studio.channelPickerOpen}
-    onSelect={(id) => studio.selectChannel(id)}
+    onSelect={(id) => studio.pickChannel(id)}
+    onCloseModal={() => studio.closeChannelPicker()}
     onHelp={openHelpTour}
     onRefresh={refreshConnectedChannels}
     onConnected={connectionComplete}
@@ -280,31 +289,33 @@
     onRespond={(ok) => studio.dialog.respond(ok)}
   />
 
-  {#if studio.onboardingOpen && !isTourStep(onboardingStep)}
+  {#if studio.onboardingOpen && studio.onboardingSheetOpen}
     <OnboardingSheet
       bot={studio.channels.bot}
       channels={studio.channels.items}
+      selectedChannelId={studio.channels.selectedId}
       loading={studio.channels.loading}
       authError={studio.channels.authError || (!studio.channels.loading && studio.channels.partial ? "Список неполный. Попробуйте открыть список получателей повторно." : "")}
       canCorrect={session.canCorrect}
+      onSelect={(id) => studio.selectChannel(id)}
       onRefresh={refreshConnectedChannels}
       onConnected={connectionComplete}
       saving={onboardingSaving}
-      onClose={() => void closeOnboarding("skipped")}
+      onClose={() => closeOnboarding("skipped")}
       onContinue={() => progressOnboarding("editor")}
     />
   {/if}
 
-  {#if studio.onboardingOpen && isTourStep(onboardingStep)}
+  {#if studio.onboardingOpen && !studio.onboardingSheetOpen}
     <OnboardingTour
       step={onboardingStep}
       canCorrect={session.canCorrect}
-      includeConnectStep={onboardingIncludeConnect}
+      connectAsSheet={onboardingConnectAsSheet}
       saving={onboardingSaving}
       onStepChange={(next) => progressOnboarding(next)}
       onBackToConnect={() => progressOnboarding("connect")}
-      onClose={() => void closeOnboarding("skipped")}
-      onFinish={() => { void closeOnboarding("completed").then(() => studio.setTab("editor")); }}
+      onClose={() => closeOnboarding("skipped")}
+      onFinish={() => { closeOnboarding("completed"); studio.setTab("editor"); }}
     />
   {/if}
   <Toast message={studio.toast.message} />

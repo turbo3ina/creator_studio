@@ -57,6 +57,7 @@ export class StudioStore {
   openingSavedPost = $state(false);
 
   private pendingRestoredChannelId: number | null = null;
+  private pendingPublishAfterChannelPick = false;
   private channelRefresh: Promise<StudioChannel[]> | null = null;
   private bootstrapRun: Promise<void> | null = null;
 
@@ -96,14 +97,11 @@ export class StudioStore {
       !this.ctaSheetOpen &&
       this.canInteract &&
       !this.publishing &&
-      Boolean(this.channels.verifiedSelected) &&
       this.composer.hasContent &&
       this.composer.withinLimit,
   );
 
-  readonly publishBtnLabel = $derived(
-    this.channels.selected ? "Опубликовать" : "Выберите канал",
-  );
+  readonly publishBtnLabel = $derived("Опубликовать");
 
   init(): void {
     this.channels.restoreCache();
@@ -157,6 +155,42 @@ export class StudioStore {
       this.markDirty();
       this.composer.flushAutosave(id);
     }
+  }
+
+  closeChannelPicker(): void {
+    this.channelPickerOpen = false;
+    this.pendingPublishAfterChannelPick = false;
+  }
+
+  pickChannel(id: number): void {
+    const resumePublish = this.pendingPublishAfterChannelPick;
+    this.pendingPublishAfterChannelPick = false;
+    this.channelPickerOpen = false;
+    this.selectChannel(id);
+    if (resumePublish) {
+      void this.resumePublishAfterChannelPick(id);
+    }
+  }
+
+  private async resumePublishAfterChannelPick(id: number): Promise<void> {
+    if (this.channelRefresh) {
+      try {
+        await this.channelRefresh;
+      } catch {
+        return;
+      }
+    }
+    if (
+      this.channels.selectedId !== id ||
+      !this.channels.verifiedSelected ||
+      this.onboardingOpen ||
+      this.channelPickerOpen ||
+      this.ctaSheetOpen ||
+      this.activeTab === "library"
+    ) {
+      return;
+    }
+    await this.requestPublish();
   }
 
   markDirty(): void {
@@ -464,9 +498,7 @@ export class StudioStore {
   }
 
   async requestPublish(): Promise<void> {
-    const ch = this.channels.verifiedSelected;
     if (
-      !ch ||
       this.channels.loading ||
       this.publishing ||
       this.onboardingOpen ||
@@ -490,6 +522,13 @@ export class StudioStore {
       50 * 1024 * 1024
     ) {
       await this.dialog.alert("Общий размер фото превышает 50 МиБ.");
+      return;
+    }
+    const ch = this.channels.verifiedSelected;
+    if (!ch) {
+      this.pendingPublishAfterChannelPick = true;
+      this.channelPickerOpen = true;
+      safeCall((cp) => cp.HapticFeedback.selectionChanged());
       return;
     }
     const prior = this.composer.publicationAttempt;

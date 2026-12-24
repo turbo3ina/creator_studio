@@ -15,6 +15,15 @@ export interface TourStepConfig {
 }
 
 export const TOUR_STEP_CONFIG: Record<TourStep, TourStepConfig> = {
+  connect: {
+    step: "connect",
+    title: "Выберите канал или группу",
+    text: "Нажмите сюда, чтобы выбрать нужный канал или группу для публикации или подключить новые через WB Chat.",
+    selectors: ['[data-tour="channel-selector"]'],
+    placement: "bottom-start",
+    padding: 4,
+    radius: 10,
+  },
   editor: {
     step: "editor",
     title: "Создайте пост",
@@ -45,7 +54,7 @@ export const TOUR_STEP_CONFIG: Record<TourStep, TourStepConfig> = {
   publish: {
     step: "publish",
     title: "Публикуйте в удобное время",
-    text: "Выберите канал и нажмите «Опубликовать». В подтверждении можно отправить пост сразу или запланировать на нужную дату.",
+    text: "Нажмите «Опубликовать» — если канал или группа ещё не выбраны, Студия предложит выбрать их. В подтверждении можно отправить пост сразу или запланировать.",
     selectors: ['[data-tour="publish"]'],
     placement: "top",
     padding: 5,

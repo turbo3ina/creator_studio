@@ -1,6 +1,6 @@
 export type OnboardingStatus = "new" | "in_progress" | "completed" | "skipped" | "legacy";
 export type OnboardingStep = "connect" | "editor" | "assistant" | "preview" | "publish" | "library";
-export type TourStep = Exclude<OnboardingStep, "connect">;
+export type TourStep = OnboardingStep;
 export interface OnboardingState { status: OnboardingStatus; step: OnboardingStep }
 export const NEW_ONBOARDING: OnboardingState = {status:"new",step:"connect"};
 const statuses = ["new","in_progress","completed","skipped","legacy"];
@@ -8,11 +8,16 @@ const steps = ["connect","editor","assistant","preview","publish","library"];
 export function onboardingSteps(canCorrect: boolean): OnboardingStep[] {
   return ["connect","editor",...(canCorrect ? ["assistant" as const] : []),"preview","publish","library"];
 }
-export function tourSteps(canCorrect: boolean): TourStep[] {
-  return onboardingSteps(canCorrect).filter((s): s is TourStep => s !== "connect");
+export function tourSteps(canCorrect: boolean, includeConnect = false): TourStep[] {
+  return includeConnect
+    ? onboardingSteps(canCorrect)
+    : onboardingSteps(canCorrect).filter((s) => s !== "connect");
 }
-export function isTourStep(step: OnboardingStep): step is TourStep {
+export function isTourStep(step: OnboardingStep): boolean {
   return step !== "connect";
+}
+export function usesConnectSheet(step: OnboardingStep, connectAsSheet: boolean): boolean {
+  return connectAsSheet && step === "connect";
 }
 export function normalizeStep(step: OnboardingStep, canCorrect: boolean): OnboardingStep {
   return step === "assistant" && !canCorrect ? "preview" : step;

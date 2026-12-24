@@ -12,6 +12,7 @@
     type ReferenceElement,
     type VirtualElement,
   } from "@floating-ui/dom";
+  import Megaphone from "@lucide/svelte/icons/megaphone";
   import FileText from "@lucide/svelte/icons/file-text";
   import Sparkles from "@lucide/svelte/icons/sparkles";
   import Eye from "@lucide/svelte/icons/eye";
@@ -35,7 +36,7 @@
   let {
     step,
     canCorrect,
-    includeConnectStep = true,
+    connectAsSheet = true,
     saving = false,
     onStepChange,
     onBackToConnect,
@@ -44,7 +45,7 @@
   }: {
     step: TourStep;
     canCorrect: boolean;
-    includeConnectStep?: boolean;
+    connectAsSheet?: boolean;
     saving?: boolean;
     onStepChange: (nextStep: TourStep) => void;
     onBackToConnect?: () => void;
@@ -53,6 +54,7 @@
   } = $props();
 
   const ICONS: Record<TourStep, typeof FileText> = {
+    connect: Megaphone,
     editor: FileText,
     assistant: Sparkles,
     preview: Eye,
@@ -60,14 +62,14 @@
     library: Library,
   };
 
-  const steps = $derived(tourSteps(canCorrect));
+  const steps = $derived(tourSteps(canCorrect, !connectAsSheet));
   const allSteps = $derived(onboardingSteps(canCorrect));
   const tourIdx = $derived(Math.max(0, steps.indexOf(step)));
-  const displayIndex = $derived(includeConnectStep ? tourIdx + 1 : tourIdx);
-  const displayTotal = $derived(includeConnectStep ? allSteps.length : steps.length);
+  const displayIndex = $derived(connectAsSheet ? tourIdx + 1 : tourIdx);
+  const displayTotal = $derived(allSteps.length);
   const isFirstTourStep = $derived(tourIdx === 0);
   const isLast = $derived(tourIdx === steps.length - 1);
-  const canGoBack = $derived(!isFirstTourStep || (includeConnectStep && Boolean(onBackToConnect)));
+  const canGoBack = $derived(!isFirstTourStep || (connectAsSheet && Boolean(onBackToConnect)));
   const config = $derived(TOUR_STEP_CONFIG[step]);
   const StepIcon = $derived(ICONS[step]);
 
@@ -297,7 +299,11 @@
       vh = window.innerHeight;
     };
     window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    window.visualViewport?.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      window.visualViewport?.removeEventListener("resize", onResize);
+    };
   });
 
   function goPrev() {
@@ -305,7 +311,7 @@
     if (tourIdx > 0) {
       safeCall((cp) => cp.HapticFeedback.selectionChanged());
       onStepChange(steps[tourIdx - 1]);
-    } else if (includeConnectStep && onBackToConnect) {
+    } else if (connectAsSheet && onBackToConnect) {
       safeCall((cp) => cp.HapticFeedback.selectionChanged());
       onBackToConnect();
     }

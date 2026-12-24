@@ -319,6 +319,7 @@ import {
   onboardingSteps,
   tourSteps,
   isTourStep,
+  usesConnectSheet,
   normalizeStep,
   shouldAutoShowOnboarding,
   nextOnboardingStep,
@@ -742,11 +743,16 @@ test("onboarding uses stable steps, migrates local history and never resets serv
   assert.equal(onboardingSteps(false)[stepIndex("assistant",false)],"preview");
   assert.equal(onboardingSteps(true)[stepIndex("library",true)],"library");
 
-  // Bubble tour starts from step 2 (after "connect") and respects canCorrect
+  // Initial bubble tour starts after connect sheet; reactivated tour includes connect bubble first
   assert.deepEqual(tourSteps(true), ["editor", "assistant", "preview", "publish", "library"]);
   assert.deepEqual(tourSteps(false), ["editor", "preview", "publish", "library"]);
+  assert.deepEqual(tourSteps(true, true), ["connect", "editor", "assistant", "preview", "publish", "library"]);
+  assert.deepEqual(tourSteps(false, true), ["connect", "editor", "preview", "publish", "library"]);
   assert.equal(isTourStep("connect"), false);
   assert.equal(isTourStep("editor"), true);
+  assert.equal(usesConnectSheet("connect", true), true);
+  assert.equal(usesConnectSheet("connect", false), false);
+  assert.equal(usesConnectSheet("editor", true), false);
   assert.equal(normalizeStep("assistant", false), "preview");
   assert.equal(normalizeStep("assistant", true), "assistant");
 
@@ -765,10 +771,11 @@ test("onboarding uses stable steps, migrates local history and never resets serv
   assert.equal(prevOnboardingStep("preview", false), "editor");
   assert.equal(prevOnboardingStep("connect", true), null);
 
-  // Every tour step has a valid bubble config and target selector
-  for (const step of tourSteps(true)) {
+  // Every tour step (including reactivated connect step) has a valid bubble config and target selector
+  for (const step of tourSteps(true, true)) {
     const cfg = TOUR_STEP_CONFIG[step];
     assert.ok(cfg && cfg.title && cfg.text);
     assert.ok(Array.isArray(cfg.selectors) && cfg.selectors.length > 0);
   }
+  assert.deepEqual(TOUR_STEP_CONFIG.connect.selectors, ['[data-tour="channel-selector"]']);
 });

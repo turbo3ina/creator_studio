@@ -19,6 +19,7 @@
     compact = false,
     modalOpen = $bindable(false),
     onSelect,
+    onCloseModal,
     onRefresh,
     onToggleLibrary,
     onHelp,
@@ -36,10 +37,11 @@
     compact?: boolean;
     modalOpen: boolean;
     onSelect: (id: number) => void;
+    onCloseModal?: () => void;
     onRefresh: () => Promise<StudioChannel[]>;
     onToggleLibrary: () => void;
     onHelp: () => void;
-    onConnected: () => void;
+    onConnected: (chatId?: number) => void;
   } = $props();
 
   const selected = $derived(
@@ -48,8 +50,13 @@
   const hasError = $derived(Boolean(authError));
 
   function handlePick(id: number) {
-    onSelect(id);
     modalOpen = false;
+    onSelect(id);
+  }
+
+  function handleCloseModal() {
+    modalOpen = false;
+    onCloseModal?.();
   }
 </script>
 
@@ -58,6 +65,7 @@
     <button
       type="button"
       class="channel-trigger"
+      data-tour="channel-selector"
       onclick={() => (modalOpen = true)}
       aria-haspopup="dialog"
     >
@@ -126,7 +134,7 @@
   onPick={handlePick}
   {onRefresh}
   {onConnected}
-  onClose={() => (modalOpen = false)}
+  onClose={handleCloseModal}
 />
 
 <style>

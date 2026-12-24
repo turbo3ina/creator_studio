@@ -26,6 +26,11 @@ import { DialogStore } from "./dialogStore.svelte";
 export type StudioTab = "editor" | "preview" | "library";
 export type LibrarySection = "drafts" | "templates" | "history" | "scheduled";
 
+export interface PublishFailure {
+  channelTitle: string;
+  reason: string;
+}
+
 type ReopenPost = {
   channelId:number; text:string; entities:WbMessageEntity[]; options:PostOptions;
   button?:LegacyOrCurrentButton|null; buttons?:LegacyOrCurrentButton[]; buttonRows?:StoredButtonRow[]; mediaCount:number; state?:string;
@@ -50,6 +55,7 @@ export class StudioStore {
   publishing = $state(false);
   when = $state("");
   publishSheetOpen = $state(false);
+  publishFailures = $state<PublishFailure[]>([]);
   onboardingOpen = $state(false);
   onboardingSheetOpen = $state(false);
   channelPickerOpen = $state(false);
@@ -149,11 +155,10 @@ export class StudioStore {
 
   selectChannel(id: number): void {
     this.pendingRestoredChannelId = null;
-    if (this.channels.selectedId === id) return;
-    this.channels.select(id);
+    this.channels.toggle(id);
     if (this.composer.hasContent || countButtons(this.composer.buttonRows) > 0) {
       this.markDirty();
-      this.composer.flushAutosave(id);
+      this.composer.flushAutosave(this.channels.selectedId);
     }
   }
 
@@ -162,35 +167,15 @@ export class StudioStore {
     this.pendingPublishAfterChannelPick = false;
   }
 
-  pickChannel(id: number): void {
-    const resumePublish = this.pendingPublishAfterChannelPick;
-    this.pendingPublishAfterChannelPick = false;
+  // The author confirmed the picker (Done or a sheet dismiss): resume the
+  // publish they started when nothing was selected yet.
+  finishChannelPick(): void {
     this.channelPickerOpen = false;
-    this.selectChannel(id);
-    if (resumePublish) {
-      void this.resumePublishAfterChannelPick(id);
+    if (!this.pendingPublishAfterChannelPick) return;
+    this.pendingPublishAfterChannelPick = false;
+    if (this.channels.verifiedSelectedItems.length > 0) {
+      void this.requestPublish();
     }
-  }
-
-  private async resumePublishAfterChannelPick(id: number): Promise<void> {
-    if (this.channelRefresh) {
-      try {
-        await this.channelRefresh;
-      } catch {
-        return;
-      }
-    }
-    if (
-      this.channels.selectedId !== id ||
-      !this.channels.verifiedSelected ||
-      this.onboardingOpen ||
-      this.channelPickerOpen ||
-      this.ctaSheetOpen ||
-      this.activeTab === "library"
-    ) {
-      return;
-    }
-    await this.requestPublish();
   }
 
   markDirty(): void {
@@ -524,8 +509,8 @@ export class StudioStore {
       await this.dialog.alert("Общий размер фото превышает 50 МиБ.");
       return;
     }
-    const ch = this.channels.verifiedSelected;
-    if (!ch) {
+    const targets = this.channels.verifiedSelectedItems;
+    if (targets.length === 0) {
       this.pendingPublishAfterChannelPick = true;
       this.channelPickerOpen = true;
       safeCall((cp) => cp.HapticFeedback.selectionChanged());
@@ -561,9 +546,9 @@ export class StudioStore {
   }
 
   async confirmPublish(): Promise<void> {
-    const ch = this.channels.verifiedSelected;
+    const targets = this.channels.verifiedSelectedItems;
     if (
-      !ch ||
+      targets.length === 0 ||
       this.channels.loading ||
       this.publishing ||
       this.activeTab === "library"
@@ -584,53 +569,95 @@ export class StudioStore {
     this.composer.destroy();
     this.composer.autosaving = false;
     this.publishing = true;
-    const reqKey = this.composer.ensureRequestKey(ch.id, due);
-    this.composer.flushAutosave(ch.id);
+
+    // The primary recipient carries the draft identity and the first
+    // persisted attempt; every target then gets its own request key.
+    const primary = targets[0];
+    let lastReqKey = "";
+    let draftId: string | null = null;
 
     try {
-      const input = {
-        channelId: ch.id,
-        text: this.composer.text,
-        entities: this.composer.entities.map(entity => ({ ...entity })),
-        options: { ...this.composer.options },
-        buttonRows: this.composer.images.length <= 1 ? cloneButtonRows(this.composer.buttonRows) : [],
-        images: this.composer.images.map(image => ({ ...image })),
-        draftId: this.composer.activeDraftId,
-        requestKey: reqKey,
-      };
-      // Persist the attempted identity before network delivery, including when
-      // the user later opens the draft from another device.
+      const primaryKey = this.composer.ensureRequestKey(primary.id, due);
+      this.composer.flushAutosave(primary.id);
       if (this.canInteract && this.composer.text.trim()) {
-        await this.composer.saveNow(ch.id, () => this.persistCurrentDraft());
-        if (this.composer.publicationAttempt?.key !== reqKey) return;
-        input.draftId = this.composer.activeDraftId;
+        await this.composer.saveNow(primary.id, () => this.persistCurrentDraft());
+        if (this.composer.publicationAttempt?.key !== primaryKey) return;
+        draftId = this.composer.activeDraftId;
       }
-      if (due) {
-        const ack = await postGoJson<{ scheduled: boolean }>("/api/posts", {
-          ...postPayload(input),
-          due,
-        });
-        if (!ack.scheduled)
-          throw new Error("Не удалось подтвердить расписание.");
-        this.publishSheetOpen = false;
-        if (input.draftId) {
-          try { await consumeDraft(input.draftId); } catch { this.toast.show("Публикация запланирована, черновик не удалён"); }
-          this.drafts.items = this.drafts.items.filter(
-            (d) => d.id !== input.draftId,
-          );
+
+      const published: PublishedPost[] = [];
+      const scheduledOk: StudioChannel[] = [];
+      const failures: PublishFailure[] = [];
+
+      for (const ch of targets) {
+        lastReqKey = this.composer.ensureRequestKey(ch.id, due);
+        const input = {
+          channelId: ch.id,
+          // The draft is consumed once, after every target succeeded.
+          draftId: null,
+          text: this.composer.text,
+          entities: this.composer.entities.map(entity => ({ ...entity })),
+          options: { ...this.composer.options },
+          buttonRows: this.composer.images.length <= 1 ? cloneButtonRows(this.composer.buttonRows) : [],
+          images: this.composer.images.map(image => ({ ...image })),
+          requestKey: lastReqKey,
+        };
+        try {
+          if (due) {
+            const ack = await postGoJson<{ scheduled: boolean }>("/api/posts", {
+              ...postPayload(input),
+              due,
+            });
+            if (!ack.scheduled)
+              throw new Error("Не удалось подтвердить расписание.");
+            scheduledOk.push(ch);
+          } else {
+            const res = await httpApi.publishPost(input);
+            published.push(res.post);
+          }
+        } catch (err) {
+          failures.push({
+            channelTitle: ch.title,
+            reason: err instanceof Error ? err.message : "Не удалось опубликовать пост",
+          });
         }
-        if (this.finishPublication(reqKey, input.draftId)) this.openLibrary("scheduled");
-        this.toast.show("Публикация запланирована");
-        return;
       }
-      const res = await httpApi.publishPost(input);
 
       this.publishSheetOpen = false;
-      this.drafts.recordPublished(res.post, input.draftId);
-      this.finishPublication(reqKey, input.draftId);
+      const succeeded = due ? scheduledOk.length : published.length;
+      if (succeeded === 0) {
+        safeCall((cp) => cp.HapticFeedback.notificationOccurred("error"));
+        await this.dialog.alert(
+          failures[0]?.reason || "Не удалось опубликовать пост",
+          "Ошибка публикации",
+        );
+        // A lost response is not an edit: retain the same publication identity.
+        this.composer.flushAutosave(this.channels.selectedId);
+        await this.loadBootstrap();
+        return;
+      }
 
-      safeCall((cp) => cp.HapticFeedback.notificationOccurred("success"));
-      this.toast.show("Пост опубликован");
+      if (!due) this.drafts.recordPublished(published, null);
+      if (draftId && failures.length === 0) {
+        try { await consumeDraft(draftId); } catch { this.toast.show(due ? "Публикация запланирована, черновик не удалён" : "Пост опубликован, черновик не удалён"); }
+        this.drafts.items = this.drafts.items.filter(
+          (d) => d.id !== draftId,
+        );
+      }
+
+      if (failures.length === 0) {
+        this.publishFailures = [];
+        if (this.finishPublication(lastReqKey, draftId) && due) {
+          this.openLibrary("scheduled");
+        }
+        safeCall((cp) => cp.HapticFeedback.notificationOccurred("success"));
+        this.toast.show(due ? "Публикация запланирована" : "Пост опубликован");
+      } else {
+        // Delivered targets stay in history; the author keeps the text to
+        // retry the failed recipients.
+        this.publishFailures = failures;
+        safeCall((cp) => cp.HapticFeedback.notificationOccurred("warning"));
+      }
     } catch (err) {
       this.publishSheetOpen = false;
       safeCall((cp) => cp.HapticFeedback.notificationOccurred("error"));

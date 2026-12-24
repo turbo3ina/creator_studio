@@ -42,7 +42,8 @@ export function createHostBridge(studio: StudioStore) {
         studio.onboardingSheetOpen ||
         studio.channelPickerOpen ||
         studio.ctaSheetOpen ||
-        !!studio.drafts.lastPublished ||
+        !!studio.drafts.lastPublished.length ||
+        studio.publishFailures.length > 0 ||
         studio.adaptation.aiModalOpen ||
         studio.adaptation.diffModalOpen ||
         studio.dialog.open;

@@ -5,7 +5,7 @@ import type { PublishedPost, StudioDraft } from "../../shared/types/studio";
 export class DraftsStore {
   items = $state<StudioDraft[]>([]);
   posts = $state<PublishedPost[]>([]);
-  lastPublished = $state<PublishedPost | null>(null);
+  lastPublished = $state<PublishedPost[]>([]);
 
   setInitial(drafts: StudioDraft[], posts: PublishedPost[]): void {
     this.items = drafts || [];
@@ -32,9 +32,10 @@ export class DraftsStore {
     this.items = this.items.filter((d) => d.id !== id);
   }
 
-  recordPublished(post: PublishedPost, consumedDraftId: string | null): void {
-    this.posts = [post, ...this.posts];
-    this.lastPublished = post;
+  recordPublished(posts: PublishedPost[], consumedDraftId: string | null): void {
+    if (!posts.length) return;
+    this.posts = [...posts, ...this.posts];
+    this.lastPublished = posts;
     if (consumedDraftId) {
       this.items = this.items.filter((d) => d.id !== consumedDraftId);
     }

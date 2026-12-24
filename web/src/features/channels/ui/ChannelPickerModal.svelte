@@ -9,22 +9,22 @@
   let {
     open = false,
     channels = [],
-    selectedChannelId = null,
+    selectedChannelIds = [],
     loading = false,
     partial = false,
     authError = "",
-    onPick,
+    onToggle,
     onRefresh,
     onConnected,
     onClose,
   }: {
     open: boolean;
     channels: StudioChannel[];
-    selectedChannelId: number | null;
+    selectedChannelIds?: number[];
     loading?: boolean;
     partial?: boolean;
     authError?: string;
-    onPick: (id: number) => void;
+    onToggle: (id: number) => void;
     onRefresh: () => Promise<StudioChannel[]>;
     onConnected: (chatId?: number) => void;
     onClose: () => void;
@@ -32,6 +32,8 @@
   let connecting = $state<ConnectKind | null>(null);
   let status = $state("");
   let controller: AbortController | null = null;
+
+  const selectedCount = $derived(selectedChannelIds.length);
 
   function reset() {
     controller?.abort();
@@ -91,7 +93,7 @@
   }
 </script>
 
-<BottomSheet polished {open} title="Выбор канала" {onClose}>
+<BottomSheet polished {open} title="Выбор получателей" {onClose}>
   <div class="sheet-list">
     {#if !channels.length && loading}
       <div class="empty-channels">Загрузка…</div>
@@ -103,9 +105,9 @@
       {#each channels as ch (ch.id)}
         <button
           type="button"
-          aria-pressed={ch.id === selectedChannelId}
-          class={["ch-item", ch.id === selectedChannelId && "active"]}
-          onclick={() => onPick(ch.id)}
+          aria-pressed={selectedChannelIds.includes(ch.id)}
+          class={["ch-item", selectedChannelIds.includes(ch.id) && "active"]}
+          onclick={() => onToggle(ch.id)}
         >
           <div class="avatar">
             {getInitials(ch.title)}
@@ -118,11 +120,14 @@
               {ch.type === "channel" ? "Канал" : "Группа"}
             </div>
           </div>
-          {#if ch.id === selectedChannelId}
-            <span class="check" aria-hidden="true">
-              <Check size={17} strokeWidth={2.2} />
-            </span>
-          {/if}
+          <span
+            class={["check", selectedChannelIds.includes(ch.id) && "checked"]}
+            aria-hidden="true"
+          >
+            {#if selectedChannelIds.includes(ch.id)}
+              <Check size={15} strokeWidth={2.6} />
+            {/if}
+          </span>
         </button>
       {/each}
     {/if}
@@ -133,12 +138,17 @@
 
   {#snippet footer()}
     <div class="sheet-foot">
-      <button type="button" class="btn-connect" disabled={!!connecting} onclick={() => connect("channel")}>
-        {connecting === "channel" ? "Подключаем…" : "Подключить канал"}
+      <button type="button" class="btn-done" onclick={onClose} disabled={selectedCount === 0}>
+        Готово{selectedCount > 0 ? ` · ${selectedCount}` : ""}
       </button>
-      <button type="button" class="btn-connect" disabled={!!connecting} onclick={() => connect("supergroup")}>
-        {connecting === "supergroup" ? "Подключаем…" : "Подключить группу"}
-      </button>
+      <div class="connect-row">
+        <button type="button" class="btn-connect" disabled={!!connecting} onclick={() => connect("channel")}>
+          {connecting === "channel" ? "Подключаем…" : "Подключить канал"}
+        </button>
+        <button type="button" class="btn-connect" disabled={!!connecting} onclick={() => connect("supergroup")}>
+          {connecting === "supergroup" ? "Подключаем…" : "Подключить группу"}
+        </button>
+      </div>
     </div>
   {/snippet}
 </BottomSheet>
@@ -227,13 +237,38 @@
 
 
   .check {
-    color: var(--wb-accent);
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 1.5px solid var(--wb-sep);
+    color: var(--wb-accent-text);
     display: grid;
     place-items: center;
     flex-shrink: 0;
+    transition: background 0.14s, border-color 0.14s;
+  }
+
+  .check.checked {
+    background: var(--wb-accent);
+    border-color: var(--wb-accent);
   }
 
   .sheet-foot {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .btn-done {
+    width: 100%; border: 0; background: var(--wb-accent);
+    color: var(--wb-polish-accent-text); font-weight: 600; font-size: 13px;
+    padding: 10px 4px; border-radius: 8px; cursor: pointer;
+    min-height: 44px;
+    transition: background-color 140ms ease;
+  }
+  .btn-done:disabled { opacity: .5; cursor: not-allowed; }
+
+  .connect-row {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
@@ -255,10 +290,10 @@
   .btn-connect { color: var(--wb-polish-accent-text); min-height: 44px; border-radius: 8px; }
   .btn-connect:disabled { opacity: .5; cursor: wait; }
   @media (any-hover: hover) {
-    .btn-connect:not(:disabled):hover { background: color-mix(in srgb, var(--wb-accent) 90%, #000); }
+    .btn-connect:not(:disabled):hover, .btn-done:not(:disabled):hover { background: color-mix(in srgb, var(--wb-accent) 90%, #000); }
   }
   @media (any-hover: hover) and (prefers-color-scheme: dark) {
-    .btn-connect:not(:disabled):hover { background: color-mix(in srgb, var(--wb-accent) 90%, #fff); }
+    .btn-connect:not(:disabled):hover, .btn-done:not(:disabled):hover { background: color-mix(in srgb, var(--wb-accent) 90%, #fff); }
   }
 
 </style>

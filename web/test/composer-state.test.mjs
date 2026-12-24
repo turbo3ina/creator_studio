@@ -32,7 +32,7 @@ test("lost publication response and restore keep the same request key; an edit c
   const channels = [{ id: 7, title: "Test", type: "group" }];
   studio.channels.applyChannels(channels);
   studio.channels.loading = false;
-  studio.channels.select(7);
+  studio.channels.toggle(7);
   studio.composer.text = "Пост";
   studio.dialog.alert = async () => {};
   const keys = [];
@@ -56,7 +56,6 @@ test("lost publication response and restore keep the same request key; an edit c
     const restored = new ComposerStore();
     assert.equal(restored.restoreFromLocal(), 7);
     assert.equal(restored.ensureRequestKey(7, 0), first);
-    studio.selectChannel(7);
     await studio.confirmPublish();
     assert.equal(keys[1], first);
 
@@ -138,7 +137,7 @@ test("confirmed old publication cannot clear edits made while the response was p
   const studio = new StudioStore();
   studio.channels.applyChannels([{ id: 7, title: "Test", type: "group" }]);
   studio.channels.loading = false;
-  studio.channels.select(7);
+  studio.channels.toggle(7);
   studio.composer.text = "Первый пост";
   const originalPublish = httpApi.publishPost;
   const originalSave = httpApi.saveDraft;
@@ -166,19 +165,22 @@ test("confirmed old publication cannot clear edits made while the response was p
   }
 });
 
-test("publish stays enabled without a selected channel, opens channel picker, and resumes publish after pick", async () => {
+test("publish stays enabled without selected recipients, opens channel picker, and resumes publish after done", async () => {
   storage.clear();
   const studio = new StudioStore();
-  studio.channels.applyChannels([{ id: 11, title: "Канал", type: "channel" }]);
+  studio.channels.applyChannels([
+    { id: 11, title: "Канал", type: "channel" },
+    { id: 12, title: "Группа", type: "supergroup" },
+  ]);
   studio.channels.loading = false;
   try {
     // Empty post keeps publish disabled; label stays "Опубликовать"
     assert.equal(studio.publishBtnLabel, "Опубликовать");
     assert.equal(studio.canPublishNow, false);
 
-    // With content and no channel selected, publish is NOT disabled
-    studio.composer.text = "Пост без выбранного канала";
-    assert.equal(studio.channels.selectedId, null);
+    // With content and no recipients selected, publish is NOT disabled
+    studio.composer.text = "Пост без выбранных получателей";
+    assert.deepEqual(studio.channels.selectedIds, []);
     assert.equal(studio.canPublishNow, true);
 
     // Clicking publish opens the same channel picker modal instead of publish confirmation
@@ -186,22 +188,21 @@ test("publish stays enabled without a selected channel, opens channel picker, an
     assert.equal(studio.channelPickerOpen, true);
     assert.equal(studio.publishSheetOpen, false);
 
-    // Dismissing the picker cancels pending publish
+    // Dismissing the picker without recipients cancels pending publish
     studio.closeChannelPicker();
     assert.equal(studio.channelPickerOpen, false);
-    studio.pickChannel(11);
-    await new Promise(resolve => setTimeout(resolve, 0));
-    assert.equal(studio.channels.selectedId, 11);
     assert.equal(studio.publishSheetOpen, false);
 
-    // Reset selection, request publish again, and pick channel -> proceeds to publish confirm sheet
-    studio.channels.selectedId = null;
+    // Select two recipients, then confirm the picker -> proceeds to publish confirm sheet
     await studio.requestPublish();
     assert.equal(studio.channelPickerOpen, true);
-    studio.pickChannel(11);
+    studio.selectChannel(11);
+    studio.selectChannel(12);
+    assert.deepEqual(studio.channels.selectedIds, [11, 12]);
+    studio.finishChannelPick();
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(studio.channelPickerOpen, false);
-    assert.equal(studio.channels.selectedId, 11);
+    assert.deepEqual(studio.channels.selectedIds, [11, 12]);
     assert.equal(studio.publishSheetOpen, true);
   } finally {
     studio.destroy();

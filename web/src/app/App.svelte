@@ -78,12 +78,12 @@
     const previousIds = new Set(studio.channels.items.map(c => c.id));
     const channels = await studio.refreshChannels();
     const added = channels.filter(c => !previousIds.has(c.id));
-    if (added.length === 1 && studio.channels.selectedId === null) studio.selectChannel(added[0].id);
+    if (added.length === 1 && studio.channels.selectedIds.length === 0) studio.selectChannel(added[0].id);
     return channels;
   }
 
   function connectionComplete(chatId?: number) {
-    if (chatId != null && studio.channels.selectedId === null) {
+    if (chatId != null && !studio.channels.selectedIds.includes(chatId)) {
       studio.selectChannel(chatId);
     }
     studio.toast.show("Канал или группа подключены");
@@ -119,7 +119,7 @@
 <div class="studio-shell" data-tab={studio.activeTab}>
   <ChannelSelector
     channels={studio.channels.items}
-    selectedChannelId={studio.channels.selectedId}
+    selectedChannelIds={studio.channels.selectedIds}
     loading={studio.channels.loading}
     authError={studio.channels.authError}
     partial={studio.channels.partial}
@@ -129,8 +129,8 @@
     tourActive={studio.onboardingOpen && !studio.onboardingSheetOpen}
     compact={studio.activeTab !== "editor"}
     bind:modalOpen={studio.channelPickerOpen}
-    onSelect={(id) => studio.pickChannel(id)}
-    onCloseModal={() => studio.closeChannelPicker()}
+    onToggle={(id) => studio.selectChannel(id)}
+    onCloseModal={() => studio.finishChannelPick()}
     onHelp={openHelpTour}
     onRefresh={refreshConnectedChannels}
     onConnected={connectionComplete}
@@ -234,15 +234,18 @@
     {/if}
   </div>
 
-  {#if studio.drafts.lastPublished}
+  {#if studio.drafts.lastPublished.length > 0 || studio.publishFailures.length > 0}
     <PublishResultModal
-      post={studio.drafts.lastPublished}
+      posts={studio.drafts.lastPublished}
+      failures={studio.publishFailures}
       onClose={() => {
-        studio.drafts.lastPublished = null;
+        studio.drafts.lastPublished = [];
+        studio.publishFailures = [];
         if (studio.activeTab !== "library") studio.activeTab = "editor";
       }}
       onOpenHistory={() => {
-        studio.drafts.lastPublished = null;
+        studio.drafts.lastPublished = [];
+        studio.publishFailures = [];
         studio.openLibrary("history");
       }}
     />
@@ -251,7 +254,7 @@
   <PublishConfirmSheet
     bind:open={studio.publishSheetOpen}
     bind:when={studio.when}
-    channel={studio.channels.selected}
+    channels={studio.channels.selectedItems}
     imagesCount={studio.composer.images.length}
     buttonRows={studio.composer.buttonRows}
     bind:options={studio.composer.options}
@@ -293,7 +296,7 @@
     <OnboardingSheet
       bot={studio.channels.bot}
       channels={studio.channels.items}
-      selectedChannelId={studio.channels.selectedId}
+      selectedChannelIds={studio.channels.selectedIds}
       loading={studio.channels.loading}
       authError={studio.channels.authError || (!studio.channels.loading && studio.channels.partial ? "Список неполный. Попробуйте открыть список получателей повторно." : "")}
       canCorrect={session.canCorrect}

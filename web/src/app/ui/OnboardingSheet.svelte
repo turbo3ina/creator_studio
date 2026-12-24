@@ -14,7 +14,7 @@
   let {
     bot,
     channels,
-    selectedChannelId = null,
+    selectedChannelIds = [],
     loading,
     authError,
     canCorrect,
@@ -27,7 +27,7 @@
   }: {
     bot: StudioBot | null;
     channels: StudioChannel[];
-    selectedChannelId?: number | null;
+    selectedChannelIds?: number[];
     loading: boolean;
     authError: string;
     canCorrect: boolean;
@@ -128,14 +128,14 @@
   </div>
 
   {#if hasChannels}
-    <p class="lead">Выберите канал или группу для публикации — или подключите ещё.</p>
+    <p class="lead">Выберите каналы или группы для публикации — можно несколько.</p>
 
     <div class="channel-list" role="group" aria-label="Доступные каналы и группы">
       {#each channels as ch (ch.id)}
         <button
           type="button"
-          class={["ch-item", ch.id === selectedChannelId && "active"]}
-          aria-pressed={ch.id === selectedChannelId}
+          class={["ch-item", selectedChannelIds.includes(ch.id) && "active"]}
+          aria-pressed={selectedChannelIds.includes(ch.id)}
           onclick={() => onSelect(ch.id)}
         >
           <span class="avatar" aria-hidden="true">{getInitials(ch.title)}</span>
@@ -143,7 +143,7 @@
             <span class="ch-title">{ch.title}</span>
             <span class="ch-sub">{ch.type === "channel" ? "Канал" : "Группа"}</span>
           </span>
-          {#if ch.id === selectedChannelId}
+          {#if selectedChannelIds.includes(ch.id)}
             <span class="check" aria-hidden="true">
               <Check size={17} strokeWidth={2.2} />
             </span>

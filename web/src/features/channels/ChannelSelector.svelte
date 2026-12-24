@@ -8,7 +8,7 @@
 
   let {
     channels = [],
-    selectedChannelId = null,
+    selectedChannelIds = [],
     loading = false,
     authError = "",
     partial = false,
@@ -18,7 +18,7 @@
     tourActive = false,
     compact = false,
     modalOpen = $bindable(false),
-    onSelect,
+    onToggle,
     onCloseModal,
     onRefresh,
     onToggleLibrary,
@@ -26,7 +26,7 @@
     onConnected,
   }: {
     channels: StudioChannel[];
-    selectedChannelId: number | null;
+    selectedChannelIds?: number[];
     loading: boolean;
     authError: string;
     partial?: boolean;
@@ -36,7 +36,7 @@
     tourActive?: boolean;
     compact?: boolean;
     modalOpen: boolean;
-    onSelect: (id: number) => void;
+    onToggle: (id: number) => void;
     onCloseModal?: () => void;
     onRefresh: () => Promise<StudioChannel[]>;
     onToggleLibrary: () => void;
@@ -44,15 +44,13 @@
     onConnected: (chatId?: number) => void;
   } = $props();
 
-  const selected = $derived(
-    channels.find((c) => c.id === selectedChannelId) || null,
+  const selectedItems = $derived(
+    selectedChannelIds
+      .map((id) => channels.find((c) => c.id === id))
+      .filter((c): c is StudioChannel => Boolean(c)),
   );
+  const first = $derived(selectedItems[0] ?? null);
   const hasError = $derived(Boolean(authError));
-
-  function handlePick(id: number) {
-    modalOpen = false;
-    onSelect(id);
-  }
 
   function handleCloseModal() {
     modalOpen = false;
@@ -70,19 +68,21 @@
       aria-haspopup="dialog"
     >
       <div class={["avatar", hasError && "avatar-err"]}>
-        {selected ? getInitials(selected.title) : authError ? "!" : "WB"}
+        {first ? getInitials(first.title) : authError ? "!" : "WB"}
       </div>
       <span class="title">
-        {#if selected}
-          {selected.title}
+        {#if first && selectedItems.length > 1}
+          {first.title}&nbsp;+{selectedItems.length - 1}
+        {:else if first}
+          {first.title}
         {:else if authError && !channels.length}
           Ошибка загрузки
         {:else if loading && !channels.length}
           Загрузка…
         {:else if hasBridge}
-          Выбрать канал
+          Выбрать получателей
         {:else}
-          Канал не выбран
+          Получатели не выбраны
         {/if}
       </span>
       {#if hasError}
@@ -127,11 +127,11 @@
 <ChannelPickerModal
   open={modalOpen}
   {channels}
-  {selectedChannelId}
+  {selectedChannelIds}
   {loading}
   {partial}
   {authError}
-  onPick={handlePick}
+  onToggle={onToggle}
   {onRefresh}
   {onConnected}
   onClose={handleCloseModal}

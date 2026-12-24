@@ -3,6 +3,7 @@
   import { Switch } from "bits-ui";
   import BottomSheet from "../../shared/ui/BottomSheet.svelte";
   import SchedulePicker from "./SchedulePicker.svelte";
+  import { getInitials } from "../../shared/lib/format";
   import { countButtons, formatButtonRowsSummary } from "../../shared/lib/postButtons";
   import type {
     PostButtonRow,
@@ -13,7 +14,7 @@
   let {
     open = $bindable(false),
     when = $bindable(""),
-    channel = null,
+    channels = [],
     imagesCount = 0,
     buttonRows = [],
     options = $bindable<PostOptions>({
@@ -27,7 +28,7 @@
   }: {
     open: boolean;
     when: string;
-    channel: StudioChannel | null;
+    channels: StudioChannel[];
     imagesCount: number;
     buttonRows: PostButtonRow[];
     options: PostOptions;
@@ -35,6 +36,14 @@
     onDirty: () => void;
     onConfirm: () => void;
   } = $props();
+
+  function recipientsWord(n: number): string {
+    const mod10 = n % 10;
+    const mod100 = n % 100;
+    if (mod10 === 1 && mod100 !== 11) return "получатель";
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "получателя";
+    return "получателей";
+  }
 
   function setOption(key: keyof PostOptions, val: boolean) {
     options = { ...options, [key]: val };
@@ -67,6 +76,14 @@
     }
     return parts.join(" · ");
   });
+  const subtitle = $derived.by(() => {
+    if (channels.length === 0) return "";
+    const dest =
+      channels.length === 1
+        ? `Получатель «${channels[0].title}»`
+        : `${channels.length} ${recipientsWord(channels.length)}`;
+    return `${dest}${summaryParts ? ` · ${summaryParts}` : ""}`;
+  });
 </script>
 
 <BottomSheet
@@ -74,10 +91,19 @@
   polished
   bind:open
   title="Публикация поста"
-  subtitle={channel
-    ? `Получатель «${channel.title}»${summaryParts ? ` · ${summaryParts}` : ""}`
-    : ""}
+  {subtitle}
 >
+  {#if channels.length > 1}
+    <div class="dest-list">
+      {#each channels as ch (ch.id)}
+        <div class="dest-row">
+          <span class="dest-avatar" aria-hidden="true">{getInitials(ch.title)}</span>
+          <span class="dest-title">{ch.title}</span>
+          <span class="dest-kind">{ch.type === "channel" ? "Канал" : "Группа"}</span>
+        </div>
+      {/each}
+    </div>
+  {/if}
     <div class="switch-list">
       <div class="switch-row">
         <label class="sw-meta" for="pub-silent">
@@ -173,6 +199,55 @@
 </BottomSheet>
 
 <style>
+  .dest-list {
+    margin: 0 0 16px;
+    border: 1px solid var(--wb-sep);
+    border-radius: 8px;
+    overflow-y: auto;
+    max-height: 168px;
+  }
+
+  .dest-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 10px;
+  }
+
+  .dest-row + .dest-row {
+    border-top: 1px solid var(--wb-sep);
+  }
+
+  .dest-avatar {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: color-mix(in srgb, var(--wb-accent) 14%, transparent);
+    color: var(--wb-accent);
+    font-weight: 650;
+    font-size: 9px;
+    display: grid;
+    place-items: center;
+    letter-spacing: 0.02em;
+  }
+
+  .dest-title {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dest-kind {
+    flex-shrink: 0;
+    font-size: 11.5px;
+    color: var(--wb-polish-muted);
+  }
+
   .switch-list {
     display: flex;
     flex-direction: column;

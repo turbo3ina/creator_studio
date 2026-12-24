@@ -10,7 +10,7 @@ export class ChannelsStore {
   partial = $state(false);
   bot = $state<StudioBot | null>(null);
   items = $state<StudioChannel[]>([]);
-  selectedId = $state<number | null>(null);
+  selectedIds = $state<number[]>([]);
   private verified = $state<StudioChannel[]>([]);
 
   private cacheKey(): string | null {
@@ -30,8 +30,10 @@ export class ChannelsStore {
     } catch { /* Cache is optional. */ }
   }
 
-  readonly verifiedSelected = $derived(
-    this.verified.find(c => c.id === this.selectedId) || null,
+  readonly verifiedSelectedItems = $derived(
+    this.selectedIds
+      .map(id => this.verified.find(c => c.id === id))
+      .filter((c): c is StudioChannel => Boolean(c)),
   );
 
   refreshFailed(): void {
@@ -43,9 +45,16 @@ export class ChannelsStore {
     this.loading = initialLoading;
   }
 
-  readonly selected = $derived(
-    this.items.find((c) => c.id === this.selectedId) || null,
+  readonly selectedItems = $derived(
+    this.selectedIds
+      .map((id) => this.items.find((c) => c.id === id))
+      .filter((c): c is StudioChannel => Boolean(c)),
   );
+
+  // The raw preference order: a primary recipient may temporarily point at a
+  // chat missing from a partial list until a full refresh resolves it.
+  readonly selectedId = $derived(this.selectedIds[0] ?? null);
+  readonly selected = $derived(this.selectedItems[0] ?? null);
 
   applyBootstrap(data: {
     bot: StudioBot;
@@ -66,18 +75,30 @@ export class ChannelsStore {
     this.partial = partial;
     const key = this.cacheKey();
     if (key) try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* optional */ }
-    // An unchecked ID stays selected only as a preference, not as an available recipient.
-    if (!partial && !this.items.some((c) => c.id === this.selectedId)) {
-      this.selectedId = null;
+    // Unchecked IDs stay selected only as a preference, not as available
+    // recipients: a full list drops vanished selections, a partial one
+    // keeps them until the list is confirmed.
+    if (!partial) {
+      this.selectedIds = this.selectedIds.filter((id) =>
+        this.items.some((c) => c.id === id));
     }
   }
 
-  select(id: number): void {
-    this.selectedId = id;
+  isSelected(id: number): boolean {
+    return this.selectedIds.includes(id);
+  }
+
+  toggle(id: number): void {
+    this.selectedIds = this.isSelected(id)
+      ? this.selectedIds.filter((sid) => sid !== id)
+      : [...this.selectedIds, id];
     safeCall((cp) => cp.HapticFeedback.selectionChanged());
   }
 
+  // Replaces the whole selection with one chat: opening a draft or a saved
+  // post targets a single recipient.
   selectIfExists(id: number | null): void {
-    this.selectedId = this.partial || this.items.some((c) => c.id === id) ? id : null;
+    this.selectedIds =
+      id && (this.partial || this.items.some((c) => c.id === id)) ? [id] : [];
   }
 }

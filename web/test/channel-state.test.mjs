@@ -21,13 +21,15 @@ test("partial channel results keep only verified recipients and remember an unch
     store.refreshFailed(); // Entire request failed; keep display only.
     assert.equal(store.selectedId, 1);
     assert.equal(store.selected, null);
-    assert.equal(store.verifiedSelected, null);
+    assert.deepEqual(store.verifiedSelectedItems, []);
     assert.deepEqual(store.items.map(c => c.id), [2]);
     store.applyChannels([selected, other]); // A complete refresh restores verified selection.
     assert.equal(store.selected.id, 1);
+    assert.deepEqual(store.verifiedSelectedItems.map(c => c.id), [1]);
     assert.equal(store.partial, false);
 
     store.applyChannels([other]); // Complete check confirms lost permission.
+    assert.deepEqual(store.selectedIds, []);
     assert.equal(store.selectedId, null);
     assert.equal(store.selected, null);
   } finally {
@@ -54,14 +56,14 @@ test("confirmed account cache shows immediately but does not authorize an old re
     reopened.restoreCache();
     reopened.selectIfExists(7);
     assert.equal(reopened.selected?.id, 7);
-    assert.equal(reopened.verifiedSelected, null);
+    assert.deepEqual(reopened.verifiedSelectedItems, []);
     const rendered = reopened.items;
     reopened.applyChannels([{ ...ch }]);
     assert.equal(reopened.items, rendered);
-    assert.equal(reopened.verifiedSelected?.id, 7);
+    assert.deepEqual(reopened.verifiedSelectedItems.map(c => c.id), [7]);
     reopened.refreshFailed();
     assert.equal(reopened.items, rendered);
-    assert.equal(reopened.verifiedSelected, null);
+    assert.deepEqual(reopened.verifiedSelectedItems, []);
     reopened.applyChannels([]);
     assert.equal(reopened.selectedId, null);
     first.applyChannels([ch]);

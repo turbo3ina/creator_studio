@@ -59,7 +59,7 @@ body {
 
 /* Prevent mobile browser focus zoom without disabling user pinch-zoom. */
 @media (pointer: coarse) {
-  :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, [contenteditable="true"]) {
+  html :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, [contenteditable="true"]) {
     font-size: 16px;
   }
 }
@@ -273,7 +273,7 @@ code {
     color: var(--wb-text);
   }
   /* Tinted purple buttons remain tinted instead of turning grey. */
-  :is(.lib-wrap :is(.btn-open, .btn-pri, .cat-pill.active), .cta-form .mode-btn.active):not(:disabled):hover {
+  :is(.lib-wrap :is(.btn-open, .btn-pri, .cat-pill.active, .seg-btn.active), .cta-form .mode-btn.active):not(:disabled):hover {
     background: color-mix(in srgb, var(--wb-accent) 22%, var(--wb-surface));
     color: var(--wb-accent);
   }

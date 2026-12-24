@@ -72,6 +72,10 @@
   } from "../../shared/types/studio";
   import type { PostTemplate } from "../../features/templates/templatesStore";
   import Trash2 from "@lucide/svelte/icons/trash-2";
+  import FilePenLine from "@lucide/svelte/icons/file-pen-line";
+  import LayoutGrid from "@lucide/svelte/icons/layout-grid";
+  import History from "@lucide/svelte/icons/history";
+  import CalendarClock from "@lucide/svelte/icons/calendar-clock";
   import TemplatesPanel from "../../features/templates/TemplatesPanel.svelte";
   import SaveTemplateSheet from "../../features/templates/SaveTemplateSheet.svelte";
 
@@ -147,10 +151,15 @@
       type="button"
       role="tab"
       aria-selected={section === "drafts"}
+      aria-label={drafts.length ? `Черновики · ${drafts.length}` : "Черновики"}
       class={["seg-btn", section === "drafts" && "active"]}
       onclick={() => (section = "drafts")}
     >
-      Черновики{#if drafts.length > 0}&nbsp;· {drafts.length}{/if}
+      <FilePenLine size={20} strokeWidth={section === "drafts" ? 2 : 1.8} />
+      <span>Черновики</span>
+      {#if drafts.length > 0}
+        <span class="seg-count" aria-hidden="true">{drafts.length > 99 ? "99+" : drafts.length}</span>
+      {/if}
     </button>
     <button
       type="button"
@@ -159,7 +168,8 @@
       class={["seg-btn", section === "templates" && "active"]}
       onclick={() => (section = "templates")}
     >
-      Шаблоны
+      <LayoutGrid size={20} strokeWidth={section === "templates" ? 2 : 1.8} />
+      <span>Шаблоны</span>
     </button>
     <button
       type="button"
@@ -168,14 +178,19 @@
       class={["seg-btn", section === "history" && "active"]}
       onclick={() => (section = "history")}
     >
-      История
+      <History size={20} strokeWidth={section === "history" ? 2 : 1.8} />
+      <span>История</span>
     </button>
     <button
+      type="button"
       role="tab"
       class={["seg-btn", section === "scheduled" && "active"]}
       aria-selected={section === "scheduled"}
-      onclick={() => (section = "scheduled")}>Отложенные</button
+      onclick={() => (section = "scheduled")}
     >
+      <CalendarClock size={20} strokeWidth={section === "scheduled" ? 2 : 1.8} />
+      <span>Отложенные</span>
+    </button>
   </div>
 
   {#if error && (section === "scheduled" || section === "history")}<div
@@ -352,32 +367,56 @@
 
   .lib-seg {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 3px;
-    padding: 3px;
+    padding: 4px;
     border-radius: 10px;
     background: color-mix(in srgb, var(--wb-text) 6%, transparent);
   }
 
-  @media (max-width: 520px) {
-    .lib-seg {
-      grid-template-columns: repeat(2, 1fr);
-    }
-  }
   .seg-btn {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 0;
+    min-height: 49px;
     border: 0;
     background: transparent;
     color: var(--wb-muted);
-    font-weight: 600;
-    font-size: 12.5px;
-    padding: 6.5px 6px;
+    font-weight: 550;
+    font-size: 10px;
+    line-height: 1.2;
+    letter-spacing: -0.12px;
+    white-space: nowrap;
+    padding: 3px 1px;
     border-radius: 8px;
     cursor: pointer;
   }
 
   .seg-btn.active {
     background: var(--wb-surface);
-    color: var(--wb-text);
+    color: var(--wb-accent);
+    font-weight: 650;
+  }
+
+  .seg-count {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    min-width: 14px;
+    padding: 2px 3px;
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--wb-accent) 15%, var(--wb-surface));
+    color: var(--wb-accent);
+    font-size: 9px;
+    font-weight: 650;
+  }
+
+  @media (max-width: 350px) {
+    .seg-btn { font-size: 9.5px; }
   }
 
   .list {
@@ -467,8 +506,6 @@
   }
 
   .lib-wrap { gap: 12px; }
-  .lib-seg { gap: 4px; padding: 4px; }
-  .seg-btn { min-height: 36px; font-size: 13px; padding: 8px 4px; }
   .new-btn { min-height: 40px; padding: 8px 12px; border-radius: 8px; background: var(--wb-accent); color: var(--wb-polish-accent-text); }
   .card { padding: 12px; gap: 8px; border-radius: 12px; }
   .card-top { font-size: 12px; color: var(--wb-polish-muted); font-variant-numeric: tabular-nums; align-items: flex-start; }

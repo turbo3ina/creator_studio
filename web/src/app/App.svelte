@@ -345,6 +345,10 @@
     gap: 10px;
   }
 
+  :global(html[data-studio-keyboard-open]) .studio-shell {
+    padding-bottom: 6px;
+  }
+
   .studio-workspace {
     flex: 1;
     min-width: 0;
@@ -402,6 +406,10 @@
     position: sticky;
     bottom: 10px;
     z-index: 20;
+  }
+
+  :global(html[data-studio-keyboard-open]) .bottom-cta-stack {
+    bottom: 0;
   }
 
   .standalone-publish-btn {

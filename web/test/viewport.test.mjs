@@ -71,6 +71,8 @@ test("installViewport syncs visualViewport CSS vars regardless of platform and s
   let rafCb = null;
   const fakeWin = {
     innerHeight: 844,
+    innerWidth: 393,
+    matchMedia: () => ({ matches: true }),
     visualViewport,
     requestAnimationFrame: (cb) => {
       rafCb = cb;
@@ -118,6 +120,41 @@ test("installViewport syncs visualViewport CSS vars regardless of platform and s
   emit("vv", "resize");
   if (rafCb) rafCb();
   assert.equal(props.get("--studio-viewport-height"), "490px");
+
+  // A native WebView can shrink both layout and visual viewport together.
+  visualViewport.scale = 1;
+  visualViewport.height = 844;
+  visualViewport.offsetTop = 0;
+  emit("vv", "resize");
+  rafCb();
+  fakeWin.document.activeElement = { matches: () => true };
+  emit("doc", "focusin");
+  rafCb();
+  for (const height of [820, 790, 760, 730, 450]) {
+    fakeWin.innerHeight = visualViewport.height = height;
+    emit("win", "resize");
+    rafCb();
+  }
+  assert.equal(props.get("--studio-viewport-height"), "450px");
+  assert.equal(props.get("--studio-viewport-bottom"), "0px");
+  assert.equal(attrs.has("data-studio-keyboard-open"), true);
+
+  // Focus can leave the field before the keyboard finishes closing.
+  fakeWin.document.activeElement = null;
+  emit("doc", "focusout");
+  rafCb();
+  assert.equal(attrs.has("data-studio-keyboard-open"), true);
+  fakeWin.innerHeight = visualViewport.height = 844;
+  emit("win", "resize");
+  rafCb();
+  assert.equal(attrs.has("data-studio-keyboard-open"), false);
+
+  // Resizing or rotating without editing is not a keyboard.
+  fakeWin.innerWidth = 844;
+  fakeWin.innerHeight = visualViewport.height = 393;
+  emit("win", "resize");
+  rafCb();
+  assert.equal(attrs.has("data-studio-keyboard-open"), false);
 
   teardown();
   assert.equal((listeners.get("vv:resize") || []).length, 0);

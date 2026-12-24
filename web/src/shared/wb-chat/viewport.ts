@@ -59,6 +59,9 @@ export function installViewport(win: Window = window): () => void {
   const doc = win.document;
   const root = doc.documentElement;
   let frame = 0;
+  let fullHeight = win.innerHeight;
+  let width = win.innerWidth;
+  let keyboardOpen = false;
 
   function sync() {
     frame = 0;
@@ -72,7 +75,25 @@ export function installViewport(win: Window = window): () => void {
     root.style.setProperty("--studio-viewport-height", `${bounds.height}px`);
     root.style.setProperty("--studio-viewport-top", `${bounds.top}px`);
     root.style.setProperty("--studio-viewport-bottom", `${bounds.bottom}px`);
-    root.toggleAttribute("data-studio-keyboard-open", bounds.keyboardOpen);
+    // Native WebViews and resizes-content can resize both viewports together.
+    // Keep the pre-keyboard height while a text field is being edited.
+    if (win.innerWidth !== width) {
+      width = win.innerWidth;
+      fullHeight = win.innerHeight;
+      keyboardOpen = false;
+    }
+    const editing = doc.activeElement?.matches(
+      'input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"]',
+    );
+    keyboardOpen = bounds.keyboardOpen || Boolean(
+      win.matchMedia?.("(pointer: coarse)").matches &&
+      (editing || keyboardOpen) &&
+      fullHeight - bounds.height > KEYBOARD_INSET_THRESHOLD,
+    );
+    if (!keyboardOpen && (!editing || win.innerHeight > fullHeight)) {
+      fullHeight = win.innerHeight;
+    }
+    root.toggleAttribute("data-studio-keyboard-open", keyboardOpen);
 
     scrollFocusedIntoContainer(doc.activeElement);
   }

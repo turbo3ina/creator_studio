@@ -30,7 +30,7 @@
   }
 </script>
 
-<div class="toolbar-wrap">
+<div class="toolbar-wrap" data-tour="editor">
   <div class="toolbar" role="toolbar" aria-label="Форматирование текста">
     <button
       type="button"

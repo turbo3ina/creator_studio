@@ -1,7 +1,7 @@
 <script lang="ts">
   import type {
     AttachedImage,
-    PostButton,
+    PostButtonRow,
     PostOptions,
     StudioChannel,
     WbMessageEntity,
@@ -18,7 +18,7 @@
     images = [],
     onMoveImage,
     options,
-    button = null,
+    buttonRows = [],
     hostColorScheme = "light",
   }: {
     channel: StudioChannel | null;
@@ -27,7 +27,7 @@
     images: AttachedImage[];
     onMoveImage: (sourceId: string, targetId: string) => void;
     options: PostOptions;
-    button: PostButton | null;
+    buttonRows: PostButtonRow[];
     hostColorScheme: "light" | "dark";
   } = $props();
 
@@ -55,7 +55,7 @@
       {images}
       {onMoveImage}
       {options}
-      {button}
+      {buttonRows}
     />
   </div>
 </div>

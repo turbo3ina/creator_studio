@@ -14,7 +14,7 @@
   } = $props();
 </script>
 
-<div class="pv-topbar">
+<div class="pv-topbar" data-tour="preview-pane">
   <div class="pv-ch-info">
     <div class="pv-avatar">{getInitials(channelTitle)}</div>
     <div class="pv-ch-meta">

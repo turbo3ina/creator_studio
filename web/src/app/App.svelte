@@ -1,6 +1,12 @@
 <script lang="ts">
   import { session, currentOnboarding, saveOnboarding } from "../shared/api/httpApi";
-  import { terminal, type OnboardingStep, type OnboardingStatus } from "../features/onboarding/state";
+  import {
+    isTourStep,
+    normalizeStep,
+    shouldAutoShowOnboarding,
+    type OnboardingStep,
+    type OnboardingStatus,
+  } from "../features/onboarding/state";
   import { onMount } from "svelte";
   import ChannelSelector from "../features/channels/ChannelSelector.svelte";
   import PostEditor from "../features/editor/PostEditor.svelte";
@@ -15,6 +21,7 @@
   import PublishResultModal from "./ui/PublishResultModal.svelte";
   import Toast from "./ui/Toast.svelte";
   import OnboardingSheet from "./ui/OnboardingSheet.svelte";
+  import OnboardingTour from "./ui/OnboardingTour.svelte";
   import { StudioStore } from "./model/studioStore.svelte";
   import { createHostBridge } from "./model/useHostBridge.svelte";
   import { moveAttachedImage } from "../shared/lib/imageReorder";
@@ -23,21 +30,45 @@
   const hostBridge = createHostBridge(studio);
 
   let onboardingStep = $state<OnboardingStep>("connect");
+  let onboardingIncludeConnect = $state(true);
   let onboardingSaving = $state(false);
 
   function recordOnboarding(status: OnboardingStatus, step: OnboardingStep) {
-    return saveOnboarding({status,step}).catch(() => {
+    return saveOnboarding({ status, step }).catch(() => {
       if (status !== "in_progress") studio.toast.show("Знакомство сохранено на устройстве. Повторим синхронизацию при входе.");
     });
   }
-  function openOnboarding(step: OnboardingStep = "connect") {
-    onboardingStep = step;
+  function openOnboarding(step: OnboardingStep = "connect", includeConnect = true) {
+    const normalized = normalizeStep(step, session.canCorrect);
+    if (isTourStep(normalized)) {
+      studio.channelPickerOpen = false;
+      studio.publishSheetOpen = false;
+      studio.ctaSheetOpen = false;
+      studio.adaptation.aiModalOpen = false;
+      studio.adaptation.diffModalOpen = false;
+      if (studio.activeTab !== "editor") studio.activeTab = "editor";
+    }
+    onboardingStep = normalized;
+    onboardingIncludeConnect = includeConnect;
     studio.onboardingOpen = true;
-    void recordOnboarding("in_progress",step);
+    studio.onboardingSheetOpen = !isTourStep(normalized);
+    void recordOnboarding("in_progress", normalized);
+  }
+  function openHelpTour() {
+    if (studio.onboardingOpen) {
+      void closeOnboarding("skipped");
+      return;
+    }
+    openOnboarding("editor", false);
   }
   function progressOnboarding(step: OnboardingStep) {
-    onboardingStep = step;
-    void recordOnboarding("in_progress",step);
+    const normalized = normalizeStep(step, session.canCorrect);
+    if (isTourStep(normalized) && studio.activeTab !== "editor") {
+      studio.activeTab = "editor";
+    }
+    onboardingStep = normalized;
+    studio.onboardingSheetOpen = !isTourStep(normalized);
+    void recordOnboarding("in_progress", normalized);
   }
 
   async function refreshConnectedChannels() {
@@ -54,10 +85,11 @@
 
   async function closeOnboarding(status: "completed" | "skipped") {
     if (onboardingSaving) return;
-    onboardingSaving=true;
-    try { await recordOnboarding(status,status==="completed" ? "library" : onboardingStep); }
-    finally { onboardingSaving=false; }
+    onboardingSaving = true;
+    try { await recordOnboarding(status, status === "completed" ? "library" : onboardingStep); }
+    finally { onboardingSaving = false; }
     studio.onboardingOpen = false;
+    studio.onboardingSheetOpen = false;
   }
 
   hostBridge.setupEffects();
@@ -65,8 +97,10 @@
   onMount(() => {
     const unmountBridge = hostBridge.mount();
     studio.init();
-    const saved=currentOnboarding();
-    if (!terminal(saved)) openOnboarding(saved.step);
+    const saved = currentOnboarding();
+    if (shouldAutoShowOnboarding(saved)) {
+      openOnboarding(saved.step, true);
+    }
     return () => {
       unmountBridge();
       studio.destroy();
@@ -84,10 +118,11 @@
     hasBridge={studio.canInteract}
     draftsCount={studio.drafts.items.length}
     libraryOpen={studio.activeTab === "library"}
+    tourActive={studio.onboardingOpen && isTourStep(onboardingStep)}
     compact={studio.activeTab !== "editor"}
     bind:modalOpen={studio.channelPickerOpen}
     onSelect={(id) => studio.selectChannel(id)}
-    onHelp={() => openOnboarding()}
+    onHelp={openHelpTour}
     onRefresh={refreshConnectedChannels}
     onConnected={connectionComplete}
     onToggleLibrary={() => {
@@ -135,7 +170,7 @@
           bind:entities={studio.composer.entities}
           bind:contentJson={studio.composer.contentJson}
           bind:images={studio.composer.images}
-          bind:button={studio.composer.button}
+          bind:buttonRows={studio.composer.buttonRows}
           bind:ctaSheetOpen={studio.ctaSheetOpen}
           draftSavedText={studio.composer.draftSavedText}
           autosaving={studio.composer.autosaving}
@@ -168,7 +203,7 @@
             studio.markDirty();
           }}
           options={studio.composer.options}
-          button={studio.composer.button}
+          buttonRows={studio.composer.buttonRows}
           hostColorScheme={hostBridge.colorScheme}
         />
         </OverlayScrollArea>
@@ -180,6 +215,7 @@
         <button
           type="button"
           class="standalone-publish-btn"
+          data-tour="publish"
           disabled={!studio.canPublishNow}
           onclick={() => void studio.requestPublish()}
         >
@@ -208,7 +244,7 @@
     bind:when={studio.when}
     channel={studio.channels.selected}
     imagesCount={studio.composer.images.length}
-    button={studio.composer.button}
+    buttonRows={studio.composer.buttonRows}
     bind:options={studio.composer.options}
     publishing={studio.publishing}
     onDirty={() => studio.markDirty()}
@@ -244,7 +280,7 @@
     onRespond={(ok) => studio.dialog.respond(ok)}
   />
 
-  {#if studio.onboardingOpen}
+  {#if studio.onboardingOpen && !isTourStep(onboardingStep)}
     <OnboardingSheet
       bot={studio.channels.bot}
       channels={studio.channels.items}
@@ -253,11 +289,22 @@
       canCorrect={session.canCorrect}
       onRefresh={refreshConnectedChannels}
       onConnected={connectionComplete}
-      initialStep={onboardingStep}
       saving={onboardingSaving}
-      onProgress={progressOnboarding}
       onClose={() => void closeOnboarding("skipped")}
-      onFinish={() => { void closeOnboarding("completed").then(()=>studio.setTab("editor")); }}
+      onContinue={() => progressOnboarding("editor")}
+    />
+  {/if}
+
+  {#if studio.onboardingOpen && isTourStep(onboardingStep)}
+    <OnboardingTour
+      step={onboardingStep}
+      canCorrect={session.canCorrect}
+      includeConnectStep={onboardingIncludeConnect}
+      saving={onboardingSaving}
+      onStepChange={(next) => progressOnboarding(next)}
+      onBackToConnect={() => progressOnboarding("connect")}
+      onClose={() => void closeOnboarding("skipped")}
+      onFinish={() => { void closeOnboarding("completed").then(() => studio.setTab("editor")); }}
     />
   {/if}
   <Toast message={studio.toast.message} />

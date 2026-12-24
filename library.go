@@ -181,7 +181,9 @@ func (a *api) recordHistory(ctx context.Context, uid int64, author string, p pub
 		method = "sendPhoto"
 	}
 	id := "go_p_" + p.RequestKey
-	item, _ := json.Marshal(params{"id": id, "userId": uid, "channelId": p.ChatID, "channelTitle": channelTitle, "authorName": author, "messageId": messageID, "method": method, "mediaCount": len(p.Images), "text": p.Text, "entities": p.Entities, "button": p.Button, "options": p.Options, "requestKey": p.RequestKey, "publishedAt": time.Now().UnixMilli()})
+	rows := p.effectiveButtonRows()
+	flat := flattenButtonRows(rows)
+	item, _ := json.Marshal(params{"id": id, "userId": uid, "channelId": p.ChatID, "channelTitle": channelTitle, "authorName": author, "messageId": messageID, "method": method, "mediaCount": len(p.Images), "text": p.Text, "entities": p.Entities, "button": firstButton(flat), "buttons": flat, "buttonRows": rows, "options": p.Options, "requestKey": p.RequestKey, "publishedAt": time.Now().UnixMilli()})
 	// The platform has already confirmed delivery; record the receipt even
 	// when the browser closes. Do not retry WB delivery on a database error.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)

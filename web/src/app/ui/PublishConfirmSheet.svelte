@@ -3,8 +3,9 @@
   import { Switch } from "bits-ui";
   import BottomSheet from "../../shared/ui/BottomSheet.svelte";
   import SchedulePicker from "./SchedulePicker.svelte";
+  import { countButtons, formatButtonRowsSummary } from "../../shared/lib/postButtons";
   import type {
-    PostButton,
+    PostButtonRow,
     PostOptions,
     StudioChannel,
   } from "../../shared/types/studio";
@@ -14,7 +15,7 @@
     when = $bindable(""),
     channel = null,
     imagesCount = 0,
-    button = null,
+    buttonRows = [],
     options = $bindable<PostOptions>({
       disable_notification: false,
       protect_content: false,
@@ -28,7 +29,7 @@
     when: string;
     channel: StudioChannel | null;
     imagesCount: number;
-    button: PostButton | null;
+    buttonRows: PostButtonRow[];
     options: PostOptions;
     publishing: boolean;
     onDirty: () => void;
@@ -56,11 +57,14 @@
   $effect(() => {
     later = open && untrack(() => Boolean(when));
   });
+  const buttonsCount = $derived(countButtons(buttonRows));
   const summaryParts = $derived.by(() => {
     const parts: string[] = [];
     if (imagesCount === 1) parts.push("1 фото");
     else if (imagesCount > 1) parts.push(`альбом · ${imagesCount} фото`);
-    if (button && imagesCount <= 1) parts.push(`кнопка «${button.text}»`);
+    if (buttonsCount > 0 && imagesCount <= 1) {
+      parts.push(formatButtonRowsSummary(buttonRows));
+    }
     return parts.join(" · ");
   });
 </script>
@@ -135,10 +139,10 @@
         <div bind:this={scheduleArea}><SchedulePicker bind:when /></div>
       {/if}
     </div>
-  {#if imagesCount >= 2 && button}
+  {#if imagesCount >= 2 && buttonsCount > 0}
     <div class="warn-note">
-      У альбома из нескольких фото WB Chat не поддерживает URL-кнопку под постом
-      — кнопка будет пропущена.
+      У альбома из нескольких фото WB Chat не поддерживает кнопки под постом
+      — кнопки будут пропущены.
     </div>
   {/if}
 

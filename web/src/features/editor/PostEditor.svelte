@@ -5,8 +5,6 @@
   import Underline from "@tiptap/extension-underline";
   import Link from "@tiptap/extension-link";
   import Placeholder from "@tiptap/extension-placeholder";
-  import ExternalLink from "@lucide/svelte/icons/external-link";
-  import X from "@lucide/svelte/icons/x";
   import { SpoilerMark } from "./spoilerExtension";
   import { normalizeUrlInput } from "../../shared/wb-chat/urlInput";
   import {
@@ -23,10 +21,13 @@
   import MediaAttachments from "./ui/MediaAttachments.svelte";
   import ScrollThumb from "../../shared/ui/ScrollThumb.svelte";
   import EditorFooter from "./ui/EditorFooter.svelte";
+  import PostButtonsZone from "./ui/PostButtonsZone.svelte";
   import CtaButtonSheet from "./ui/CtaButtonSheet.svelte";
+  import { createRowId } from "../../shared/lib/postButtons";
   import type {
     AttachedImage,
     PostButton,
+    PostButtonRow,
     WbMessageEntity,
   } from "../../shared/types/studio";
   import type { AdaptationRecord } from "../diff/adaptationStore.svelte";
@@ -36,7 +37,7 @@
     entities = $bindable<WbMessageEntity[]>([]),
     contentJson = $bindable<Record<string, unknown> | null>(null),
     images = $bindable<AttachedImage[]>([]),
-    button = $bindable<PostButton | null>(null),
+    buttonRows = $bindable<PostButtonRow[]>([]),
     ctaSheetOpen = $bindable(false),
     draftSavedText = "",
     autosaving = false,
@@ -54,7 +55,7 @@
     entities: WbMessageEntity[];
     contentJson: Record<string, unknown> | null;
     images: AttachedImage[];
-    button: PostButton | null;
+    buttonRows: PostButtonRow[];
     ctaSheetOpen: boolean;
     draftSavedText: string;
     autosaving?: boolean;
@@ -76,6 +77,9 @@
   let dragOver = $state(false);
   let showLinkPopover = $state(false);
   let linkUrlInput = $state("");
+  let editingButton = $state<PostButton | null>(null);
+  let targetRowId = $state<string | null>(null);
+  let draggingButtons = $state(false);
 
   let readingImages = false;
   let editorDestroyed = false;
@@ -259,8 +263,52 @@
     showLinkPopover = false;
   }
 
-  function removeCtaButton() {
-    button = null;
+  function openNewRowButtonSheet() {
+    editingButton = null;
+    targetRowId = null;
+    ctaSheetOpen = true;
+  }
+
+  function openAddToRowSheet(rowId: string) {
+    editingButton = null;
+    targetRowId = rowId;
+    ctaSheetOpen = true;
+  }
+
+  function openEditButtonSheet(btn: PostButton) {
+    editingButton = btn;
+    targetRowId = null;
+    ctaSheetOpen = true;
+  }
+
+  function handleSaveButton(saved: PostButton) {
+    if (editingButton) {
+      buttonRows = buttonRows.map((row) => ({
+        ...row,
+        items: row.items.map((b) => (b.id === saved.id ? saved : b)),
+      }));
+    } else if (targetRowId && buttonRows.some((r) => r.id === targetRowId)) {
+      buttonRows = buttonRows.map((row) =>
+        row.id === targetRowId ? { ...row, items: [...row.items, saved] } : row,
+      );
+    } else {
+      buttonRows = [...buttonRows, { id: createRowId(), items: [saved] }];
+    }
+    editingButton = null;
+    targetRowId = null;
+    onDirty();
+  }
+
+  function handleRemoveButton(id: string) {
+    buttonRows = buttonRows
+      .map((row) => ({ ...row, items: row.items.filter((b) => b.id !== id) }))
+      .filter((row) => row.items.length > 0);
+    if (editingButton?.id === id) editingButton = null;
+    onDirty();
+  }
+
+  function handleChangeButtonRows(next: PostButtonRow[]) {
+    buttonRows = next;
     onDirty();
   }
 
@@ -270,8 +318,9 @@
   });
 </script>
 
+<div class="editor-stack">
 <section
-  class={["editor-card", dragOver && "drag-active"]}
+  class={["editor-card", dragOver && "drag-active", draggingButtons && "dimmed-for-dnd"]}
   aria-label="Редактор поста"
   ondragenter={(e) => {
     if (!e.dataTransfer?.types.includes("Files")) return;
@@ -314,34 +363,7 @@
     <ScrollThumb target={editorEl} content={editor?.view.dom ?? null} />
   </div>
 
-  <MediaAttachments bind:images {button} {onDirty} />
-
-  {#if button}
-    <div class="cta-preview-wrap">
-      <div
-        class={`cta-preview-bar ${button.style ? `st-${button.style}` : ""}`}
-      >
-        <button
-          type="button"
-          class="cta-preview-main"
-          onclick={() => (ctaSheetOpen = true)}
-          title={`Редактировать кнопку (${button.url})`}
-        >
-          <span class="cta-preview-text">{button.text}</span>
-          <ExternalLink size={13} strokeWidth={2} />
-        </button>
-        <button
-          type="button"
-          class="cta-preview-del"
-          onclick={removeCtaButton}
-          title="Убрать кнопку"
-          aria-label="Убрать кнопку"
-        >
-          <X size={14} strokeWidth={2} />
-        </button>
-      </div>
-    </div>
-  {/if}
+  <MediaAttachments bind:images {onDirty} />
 
   {#if lastAdaptation}
     <div class="adapt-strip">
@@ -379,11 +401,9 @@
   <EditorFooter
     utf16Len={text.length}
     imagesCount={images.length}
-    hasButton={Boolean(button)}
     {autosaving}
     {draftSavedText}
     onPickFiles={() => fileInputEl?.click()}
-    onOpenCta={() => (ctaSheetOpen = true)}
     {onOpenAi}
   />
 
@@ -392,9 +412,36 @@
   {/if}
 </section>
 
-<CtaButtonSheet bind:open={ctaSheetOpen} bind:button {onDirty} />
+<PostButtonsZone
+  bind:rows={buttonRows}
+  bind:isDragging={draggingButtons}
+  disabledByAlbum={images.length >= 2}
+  onAddNewRow={openNewRowButtonSheet}
+  onAddToRow={openAddToRowSheet}
+  onEdit={openEditButtonSheet}
+  onChange={handleChangeButtonRows}
+/>
+</div>
+
+<CtaButtonSheet
+  bind:open={ctaSheetOpen}
+  {editingButton}
+  onSave={handleSaveButton}
+  onRemove={handleRemoveButton}
+/>
 
 <style>
+  .editor-stack {
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
   .editor-card {
     position: relative;
     flex: 1;
@@ -408,6 +455,13 @@
     border: 1px solid var(--wb-sep);
     border-radius: var(--wb-radius-lg);
     overflow: hidden;
+    transition: opacity 0.18s ease;
+  }
+
+  .editor-card.dimmed-for-dnd {
+    opacity: 0.48;
+    pointer-events: none;
+    user-select: none;
   }
 
   .editor-card.drag-active {
@@ -446,79 +500,6 @@
 
   .sr-input {
     display: none;
-  }
-
-  .cta-preview-wrap {
-    padding: 0 12px 10px;
-  }
-
-  .cta-preview-bar {
-    display: flex;
-    align-items: center;
-    border-radius: 10px;
-    border: 1px solid var(--wb-sep);
-    background: color-mix(in srgb, var(--wb-text) 5%, transparent);
-    color: var(--wb-text);
-    overflow: hidden;
-  }
-
-  .cta-preview-bar.st-primary {
-    border-color: color-mix(in srgb, var(--wb-accent) 32%, transparent);
-    background: color-mix(in srgb, var(--wb-accent) 13%, transparent);
-    color: var(--wb-accent);
-  }
-
-  .cta-preview-bar.st-success {
-    border-color: color-mix(in srgb, var(--wb-success) 32%, transparent);
-    background: color-mix(in srgb, var(--wb-success) 13%, transparent);
-    color: var(--wb-success);
-  }
-
-  .cta-preview-bar.st-danger {
-    border-color: color-mix(in srgb, var(--wb-danger) 32%, transparent);
-    background: color-mix(in srgb, var(--wb-danger) 13%, transparent);
-    color: var(--wb-danger);
-  }
-
-  .cta-preview-main {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    padding: 8px 10px 8px 12px;
-    font-size: 13px;
-    font-weight: 600;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    cursor: pointer;
-  }
-
-  .cta-preview-text {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .cta-preview-del {
-    border: 0;
-    border-left: 1px solid color-mix(in srgb, currentColor 18%, transparent);
-    background: transparent;
-    color: inherit;
-    opacity: 0.72;
-    width: 34px;
-    height: 34px;
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-    cursor: pointer;
-    transition: opacity 0.12s;
-  }
-
-  .cta-preview-del:hover {
-    opacity: 1;
   }
 
   .adapt-strip {

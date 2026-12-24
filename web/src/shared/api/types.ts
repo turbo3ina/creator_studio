@@ -1,6 +1,6 @@
 import type {
   AttachedImage,
-  PostButton,
+  PostButtonRow,
   PostOptions,
   PublicationAttempt,
   WbMessageEntity,
@@ -13,7 +13,7 @@ export interface SaveDraftInput {
   text: string;
   entities: WbMessageEntity[];
   options: PostOptions;
-  button: PostButton | null;
+  buttonRows: PostButtonRow[];
   publicationAttempt?: PublicationAttempt | null;
 }
 
@@ -22,7 +22,7 @@ export interface PublishPostInput {
   text: string;
   entities: WbMessageEntity[];
   options: PostOptions;
-  button: PostButton | null;
+  buttonRows: PostButtonRow[];
   images: AttachedImage[];
   draftId?: string | null;
   requestKey: string;

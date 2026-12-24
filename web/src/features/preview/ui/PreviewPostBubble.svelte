@@ -1,8 +1,11 @@
 <script lang="ts">
+  import Copy from "@lucide/svelte/icons/copy";
+  import Check from "@lucide/svelte/icons/check";
   import { renderEntitiesToHtml } from "../../../shared/wb-chat/serializer";
   import type {
     AttachedImage,
     PostButton,
+    PostButtonRow,
     PostOptions,
     WbMessageEntity,
   } from "../../../shared/types/studio";
@@ -15,7 +18,7 @@
     images = [],
     onMoveImage,
     options,
-    button = null,
+    buttonRows = [],
   }: {
     channelTitle: string;
     text: string;
@@ -23,8 +26,22 @@
     images: AttachedImage[];
     onMoveImage: (sourceId: string, targetId: string) => void;
     options: PostOptions;
-    button: PostButton | null;
+    buttonRows: PostButtonRow[];
   } = $props();
+
+  let copiedId = $state<string | null>(null);
+  let copiedTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function copyPreviewText(btn: PostButton) {
+    const val = btn.copyText || "";
+    if (!val) return;
+    navigator.clipboard?.writeText(val).catch(() => {});
+    copiedId = btn.id;
+    if (copiedTimer) clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => {
+      copiedId = null;
+    }, 1400);
+  }
 
   const renderedHtml = $derived(renderEntitiesToHtml(text, entities));
   const nowTime = $derived(
@@ -76,24 +93,49 @@
     </div>
   </article>
 
-  {#if button && images.length <= 1}
-    <a
-      class={`pv-cta ${button.style ? `st-${button.style}` : ""}`}
-      href={button.url}
-      target="_blank"
-      rel="noopener noreferrer"
-    >
-      <span>{button.text}</span>
-      <svg viewBox="0 0 16 16" fill="none" width="13" height="13">
-        <path
-          d="M5 11L11 5M6.5 5H11V9.5"
-          stroke="currentColor"
-          stroke-width="1.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
-    </a>
+  {#if buttonRows.length > 0 && images.length <= 1}
+    <div class="pv-cta-list">
+      {#each buttonRows as row (row.id)}
+        {#if row.items.length > 0}
+          <div class="pv-cta-row">
+            {#each row.items as btn (btn.id)}
+              {#if btn.mode === "copy_text"}
+                <button
+                  type="button"
+                  class={`pv-cta ${btn.style ? `st-${btn.style}` : ""}`}
+                  onclick={() => copyPreviewText(btn)}
+                >
+                  <span class="pv-cta-text">{copiedId === btn.id ? "Скопировано" : btn.text}</span>
+                  {#if copiedId === btn.id}
+                    <Check size={13} strokeWidth={2.2} class="pv-cta-ico" />
+                  {:else}
+                    <Copy size={13} strokeWidth={1.8} class="pv-cta-ico" />
+                  {/if}
+                </button>
+              {:else}
+                <a
+                  class={`pv-cta ${btn.style ? `st-${btn.style}` : ""}`}
+                  href={btn.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span class="pv-cta-text">{btn.text}</span>
+                  <svg class="pv-cta-ico" viewBox="0 0 16 16" fill="none" width="13" height="13">
+                    <path
+                      d="M5 11L11 5M6.5 5H11V9.5"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </a>
+              {/if}
+            {/each}
+          </div>
+        {/if}
+      {/each}
+    </div>
   {/if}
 </div>
 
@@ -157,12 +199,26 @@
   }
 
 
+  .pv-cta-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .pv-cta-row {
+    display: flex;
+    gap: 5px;
+    width: 100%;
+  }
+
   .pv-cta {
+    flex: 1 1 0;
+    min-width: 0;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
-    padding: 10px 14px;
+    padding: 10px 10px;
     border-radius: 11px;
     background: var(--pv-bubble);
     border: 1px solid var(--pv-border);
@@ -170,6 +226,17 @@
     font-weight: 600;
     font-size: 13.5px;
     text-decoration: none;
+    cursor: pointer;
+  }
+
+  .pv-cta-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pv-cta :global(.pv-cta-ico) {
+    flex-shrink: 0;
   }
 
   .pv-cta.st-primary {

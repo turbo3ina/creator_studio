@@ -1,26 +1,21 @@
 <script lang="ts">
   import Paperclip from "@lucide/svelte/icons/paperclip";
-  import SquareArrowOutUpRight from "@lucide/svelte/icons/square-arrow-out-up-right";
   import Sparkles from "@lucide/svelte/icons/sparkles";
   import { MAX_TEXT_UTF16 } from "../../../shared/wb-chat/serializer";
 
   let {
     utf16Len = 0,
     imagesCount = 0,
-    hasButton = false,
     autosaving = false,
     draftSavedText = "",
     onPickFiles,
-    onOpenCta,
     onOpenAi,
   }: {
     utf16Len: number;
     imagesCount: number;
-    hasButton: boolean;
     autosaving: boolean;
     draftSavedText: string;
     onPickFiles: () => void;
-    onOpenCta: () => void;
     onOpenAi: () => void;
   } = $props();
 
@@ -47,20 +42,8 @@
 
     <button
       type="button"
-      class={["ico-btn", "btn-with-label", hasButton && "active"]}
-      onclick={onOpenCta}
-      title={hasButton
-        ? "Редактировать кнопку под постом"
-        : "Добавить URL-кнопку под постом"}
-      aria-label="Кнопка под постом"
-    >
-      <SquareArrowOutUpRight size={15} strokeWidth={1.85} />
-      <span>Кнопка</span>
-    </button>
-
-    <button
-      type="button"
       class="ico-btn"
+      data-tour="assistant"
       onclick={onOpenAi}
       title="ИИ-помощник"
       aria-label="ИИ-помощник"
@@ -119,10 +102,6 @@
     transition:
       background 0.12s,
       color 0.12s;
-  }
-
-  .btn-with-label {
-    padding: 0 9px;
   }
 
   .ico-btn:hover {

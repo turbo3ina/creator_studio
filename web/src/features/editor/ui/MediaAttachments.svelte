@@ -1,14 +1,12 @@
 <script lang="ts">
-  import type { AttachedImage, PostButton } from "../../../shared/types/studio";
+  import type { AttachedImage } from "../../../shared/types/studio";
   import { moveAttachedImage, reorderImages } from "../../../shared/lib/imageReorder";
 
   let {
     images = $bindable<AttachedImage[]>([]),
-    button = null,
     onDirty,
   }: {
     images: AttachedImage[];
-    button: PostButton | null;
     onDirty: () => void;
   } = $props();
 
@@ -82,13 +80,6 @@
         </div>
       {/each}
     </div>
-
-    {#if images.length >= 2 && button}
-      <div class="album-warn">
-        Для альбома WB Chat не поддерживает URL-кнопку под постом — кнопка будет
-        пропущена.
-      </div>
-    {/if}
   </div>
 {/if}
 
@@ -200,13 +191,5 @@
 
   .thumb-sp.on {
     background: var(--wb-accent);
-  }
-
-  .album-warn {
-    font-size: 11.5px;
-    padding: 6px 9px;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--wb-warn) 12%, transparent);
-    color: var(--wb-warn);
   }
 </style>

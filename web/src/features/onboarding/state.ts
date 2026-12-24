@@ -1,5 +1,6 @@
 export type OnboardingStatus = "new" | "in_progress" | "completed" | "skipped" | "legacy";
 export type OnboardingStep = "connect" | "editor" | "assistant" | "preview" | "publish" | "library";
+export type TourStep = Exclude<OnboardingStep, "connect">;
 export interface OnboardingState { status: OnboardingStatus; step: OnboardingStep }
 export const NEW_ONBOARDING: OnboardingState = {status:"new",step:"connect"};
 const statuses = ["new","in_progress","completed","skipped","legacy"];
@@ -7,11 +8,33 @@ const steps = ["connect","editor","assistant","preview","publish","library"];
 export function onboardingSteps(canCorrect: boolean): OnboardingStep[] {
   return ["connect","editor",...(canCorrect ? ["assistant" as const] : []),"preview","publish","library"];
 }
+export function tourSteps(canCorrect: boolean): TourStep[] {
+  return onboardingSteps(canCorrect).filter((s): s is TourStep => s !== "connect");
+}
+export function isTourStep(step: OnboardingStep): step is TourStep {
+  return step !== "connect";
+}
+export function normalizeStep(step: OnboardingStep, canCorrect: boolean): OnboardingStep {
+  return step === "assistant" && !canCorrect ? "preview" : step;
+}
 export function stepIndex(step: OnboardingStep, canCorrect: boolean): number {
-  return Math.max(0,onboardingSteps(canCorrect).indexOf(step === "assistant" && !canCorrect ? "preview" : step));
+  return Math.max(0,onboardingSteps(canCorrect).indexOf(normalizeStep(step,canCorrect)));
 }
 export function terminal(state: OnboardingState): boolean {
   return ["completed","skipped","legacy"].includes(state.status);
+}
+export function shouldAutoShowOnboarding(state: OnboardingState): boolean {
+  return !terminal(state);
+}
+export function nextOnboardingStep(step: OnboardingStep, canCorrect: boolean): OnboardingStep | null {
+  const list = onboardingSteps(canCorrect);
+  const idx = stepIndex(step, canCorrect);
+  return idx < list.length - 1 ? list[idx + 1] : null;
+}
+export function prevOnboardingStep(step: OnboardingStep, canCorrect: boolean): OnboardingStep | null {
+  const list = onboardingSteps(canCorrect);
+  const idx = stepIndex(step, canCorrect);
+  return idx > 0 ? list[idx - 1] : null;
 }
 export function parseOnboarding(raw: string | null): OnboardingState {
   // The old application stored one "done" marker for both completion and skip.

@@ -37,7 +37,7 @@ export function createHostBridge(studio: StudioStore) {
       const hideMain =
         studio.activeTab === "library" ||
         studio.publishSheetOpen ||
-        studio.onboardingOpen ||
+        studio.onboardingSheetOpen ||
         studio.channelPickerOpen ||
         studio.ctaSheetOpen ||
         !!studio.drafts.lastPublished ||

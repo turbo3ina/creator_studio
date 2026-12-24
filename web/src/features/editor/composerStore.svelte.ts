@@ -1,9 +1,17 @@
 import { MAX_TEXT_UTF16 } from "../../shared/wb-chat/serializer";
+import {
+  cloneButtonRows,
+  countButtons,
+  flattenButtonRows,
+  normalizeButtonRows,
+} from "../../shared/lib/postButtons";
 import type {
   AttachedImage,
-  PostButton,
+  LegacyOrCurrentButton,
+  PostButtonRow,
   PostOptions,
   PublicationAttempt,
+  StoredButtonRow,
   WbMessageEntity,
 } from "../../shared/types/studio";
 import {
@@ -33,7 +41,7 @@ export class ComposerStore {
   contentJson = $state<Record<string, unknown> | null>(null);
   images = $state<AttachedImage[]>([]);
   options = $state<PostOptions>(defaultPostOptions());
-  button = $state<PostButton | null>(null);
+  buttonRows = $state<PostButtonRow[]>([]);
 
   dirty = $state(false);
   autosaving = $state(false);
@@ -64,7 +72,7 @@ export class ComposerStore {
       protect_content: Boolean(snap.options?.protect_content),
       disable_web_page_preview: Boolean(snap.options?.disable_web_page_preview),
     };
-    this.button = snap.button ? { ...snap.button } : null;
+    this.buttonRows = normalizeButtonRows(snap.buttonRows, snap.buttons, snap.button);
     this.text = snap.text;
     this.entities = snap.entities || [];
     this.contentJson = snap.contentJson;
@@ -112,10 +120,12 @@ export class ComposerStore {
   }
 
   flushAutosave(channelId: number | null): void {
-    if (!this.text.trim() && !this.button && !this.publicationAttempt?.mediaCount) {
+    if (!this.text.trim() && countButtons(this.buttonRows) === 0 && !this.publicationAttempt?.mediaCount) {
       clearAutosaveSnapshot();
       return;
     }
+    const buttonRows = cloneButtonRows(this.buttonRows);
+    const flatButtons = flattenButtonRows(buttonRows);
     writeAutosaveSnapshot({
       draftId: this.activeDraftId,
       channelId: channelId ?? this.publicationAttempt?.channelId ?? null,
@@ -123,7 +133,9 @@ export class ComposerStore {
       entities: this.entities,
       contentJson: this.contentJson,
       options: { ...this.options },
-      button: this.button ? { ...this.button } : null,
+      button: flatButtons[0] ? { ...flatButtons[0] } : null,
+      buttons: flatButtons,
+      buttonRows,
       savedAt: Date.now(),
       publicationAttempt: this.publicationAttempt,
     });
@@ -134,7 +146,7 @@ export class ComposerStore {
     onRemoteSave?: () => Promise<void>,
   ): void {
     if (this.autosaveTimer) clearTimeout(this.autosaveTimer);
-    if (!this.text.trim() && !this.button) {
+    if (!this.text.trim() && countButtons(this.buttonRows) === 0) {
       clearAutosaveSnapshot();
       this.autosaving = false;
       this.draftSavedText = "";
@@ -180,14 +192,16 @@ export class ComposerStore {
     channelId?: number | null;
     doc: Record<string, unknown> | string | null;
     options: PostOptions;
-    button: PostButton | null;
+    buttonRows?: StoredButtonRow[] | null;
+    buttons?: LegacyOrCurrentButton[] | null;
+    button?: LegacyOrCurrentButton | null;
     clearImages?: boolean;
     publicationAttempt?: PublicationAttempt | null;
   }): void {
     this.destroy();
     this.activeDraftId = params.draftId;
     this.options = { ...params.options };
-    this.button = params.button ? { ...params.button } : null;
+    this.buttonRows = normalizeButtonRows(params.buttonRows, params.buttons, params.button);
     if (params.clearImages) this.images = [];
     this.pushDoc(params.doc);
     this.dirty = false;
@@ -200,7 +214,7 @@ export class ComposerStore {
     this.destroy();
     this.activeDraftId = null;
     this.images = [];
-    this.button = null;
+    this.buttonRows = [];
     this.options = defaultPostOptions();
     this.pushDoc(null);
     this.dirty = false;

@@ -41,11 +41,36 @@ export interface PostOptions {
   disable_web_page_preview: boolean;
 }
 
+export type PostButtonMode = "url" | "copy_text";
+export type PostButtonStyle = "primary" | "success" | "danger" | "";
+
 export interface PostButton {
+  id: string;
   text: string;
-  url: string;
-  style?: "primary" | "success" | "danger" | "";
+  mode: PostButtonMode;
+  url?: string;
+  copyText?: string;
+  style?: PostButtonStyle;
 }
+
+export interface PostButtonRow {
+  id: string;
+  items: PostButton[];
+}
+
+export type LegacyOrCurrentButton =
+  | PostButton
+  | {
+      id?: string;
+      text: string;
+      mode?: PostButtonMode;
+      url?: string;
+      copyText?: string;
+      copy_text?: { text: string };
+      style?: PostButtonStyle;
+    };
+
+export type StoredButtonRow = PostButtonRow | LegacyOrCurrentButton[];
 
 export interface AttachedImage {
   id: string;
@@ -74,7 +99,9 @@ export interface StudioDraft {
   text?: string;
   entities?: WbMessageEntity[];
   options: PostOptions;
-  button: PostButton | null;
+  button?: LegacyOrCurrentButton | null;
+  buttons?: PostButton[];
+  buttonRows?: StoredButtonRow[];
   updatedAt: number;
   publicationAttempt?: PublicationAttempt | null;
 }
@@ -91,7 +118,9 @@ export interface PublishedPost {
   text: string;
   entities: WbMessageEntity[];
   options: PostOptions;
-  button: PostButton | null;
+  button?: LegacyOrCurrentButton | null;
+  buttons?: PostButton[];
+  buttonRows?: StoredButtonRow[];
   requestKey?: string;
   publishedAt: number;
 }

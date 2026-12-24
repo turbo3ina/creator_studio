@@ -15,6 +15,7 @@
     hasBridge = false,
     draftsCount = 0,
     libraryOpen = false,
+    tourActive = false,
     compact = false,
     modalOpen = $bindable(false),
     onSelect,
@@ -31,6 +32,7 @@
     hasBridge: boolean;
     draftsCount: number;
     libraryOpen: boolean;
+    tourActive?: boolean;
     compact?: boolean;
     modalOpen: boolean;
     onSelect: (id: number) => void;
@@ -86,6 +88,7 @@
     <button
       type="button"
       class={["lib-btn", libraryOpen && "active"]}
+      data-tour="library"
       onclick={onToggleLibrary}
       aria-pressed={libraryOpen}
       aria-label={compact ? `Шаблоны${draftsCount ? " " + draftsCount : ""}` : undefined}
@@ -96,7 +99,14 @@
         <span class="lib-count">{draftsCount}</span>
       {/if}
     </button>
-    <button type="button" class="help-btn" aria-label="Как пользоваться Студией" title="Как пользоваться Студией" onclick={onHelp}>
+    <button
+      type="button"
+      class={["help-btn", tourActive && "active"]}
+      aria-label="Как пользоваться Студией"
+      aria-pressed={tourActive}
+      title="Как пользоваться Студией"
+      onclick={onHelp}
+    >
       <CircleHelp size={19} strokeWidth={1.9} />
     </button>
   </div>
@@ -127,6 +137,7 @@
   }
   .help-btn { transition: background-color 140ms ease, color 140ms ease; }
   .help-btn:hover { background: color-mix(in srgb, var(--wb-text) 8%, var(--wb-surface)); color: var(--wb-text); }
+  .help-btn.active { background: color-mix(in srgb, var(--wb-accent) 16%, var(--wb-surface)); color: var(--wb-accent); }
 
   .topbar {
     display: flex;

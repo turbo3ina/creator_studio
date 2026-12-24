@@ -9,8 +9,9 @@ import {
   fetchPublishChannels,
 } from "../../shared/api/httpApi";
 import { hasHostBridge, safeCall } from "../../shared/wb-chat/chatPage";
+import { cloneButtonRows, countButtons, normalizeButtonRows } from "../../shared/lib/postButtons";
 import { editorDocFromEntities, MAX_TEXT_UTF16 } from "../../shared/wb-chat/serializer";
-import type { StudioChannel, StudioDraft, PublishedPost, AttachedImage, PostButton, PostOptions, WbMessageEntity } from "../../shared/types/studio";
+import type { StudioChannel, StudioDraft, PublishedPost, AttachedImage, LegacyOrCurrentButton, PostOptions, StoredButtonRow, WbMessageEntity } from "../../shared/types/studio";
 import { ChannelsStore } from "../../features/channels/channelsStore.svelte";
 import { ComposerStore } from "../../features/editor/composerStore.svelte";
 import { DraftsStore } from "../../features/drafts/draftsStore.svelte";
@@ -27,7 +28,7 @@ export type LibrarySection = "drafts" | "templates" | "history" | "scheduled";
 
 type ReopenPost = {
   channelId:number; text:string; entities:WbMessageEntity[]; options:PostOptions;
-  button:PostButton|null; mediaCount:number; state?:string;
+  button?:LegacyOrCurrentButton|null; buttons?:LegacyOrCurrentButton[]; buttonRows?:StoredButtonRow[]; mediaCount:number; state?:string;
   images:Array<Pick<AttachedImage,"base64"|"mimeType"|"size"|"spoiler">>;
 };
 
@@ -50,6 +51,7 @@ export class StudioStore {
   when = $state("");
   publishSheetOpen = $state(false);
   onboardingOpen = $state(false);
+  onboardingSheetOpen = $state(false);
   channelPickerOpen = $state(false);
   ctaSheetOpen = $state(false);
   openingSavedPost = $state(false);
@@ -151,7 +153,7 @@ export class StudioStore {
     this.pendingRestoredChannelId = null;
     if (this.channels.selectedId === id) return;
     this.channels.select(id);
-    if (this.composer.hasContent || this.composer.button) {
+    if (this.composer.hasContent || countButtons(this.composer.buttonRows) > 0) {
       this.markDirty();
       this.composer.flushAutosave(id);
     }
@@ -174,7 +176,7 @@ export class StudioStore {
       text: this.composer.text,
       entities: this.composer.entities,
       options: this.composer.options,
-      button: this.composer.button,
+      buttonRows: this.composer.buttonRows,
       publicationAttempt: this.composer.publicationAttempt,
     });
 
@@ -259,6 +261,8 @@ export class StudioStore {
         protect_content: !!draft.options?.protect_content,
         disable_web_page_preview: !!draft.options?.disable_web_page_preview,
       },
+      buttonRows: draft.buttonRows,
+      buttons: draft.buttons,
       button: draft.button,
       clearImages: true,
       publicationAttempt: draft.publicationAttempt,
@@ -288,7 +292,7 @@ export class StudioStore {
     this.openingSavedPost = true;
     try {
       let saved: ReopenPost = { channelId: post.channelId, text: post.text, entities: post.entities || [],
-        options: post.options, button: post.button, images: [], mediaCount: post.mediaCount || 0 };
+        options: post.options, button: post.button, buttons: post.buttons, buttonRows: post.buttonRows, images: [], mediaCount: post.mediaCount || 0 };
       if (saved.mediaCount && post.requestKey) {
         try { saved = await postGoJson<ReopenPost>("/api/reopen", {jobKey:post.requestKey}); }
         catch { /* Older history has only text and formatting. Keep the existing record. */ }
@@ -349,7 +353,7 @@ export class StudioStore {
         disable_notification: !!saved.options?.disable_notification,
         protect_content: !!saved.options?.protect_content,
         disable_web_page_preview: !!saved.options?.disable_web_page_preview,
-      }, button:saved.button || null, clearImages:true,
+      }, buttonRows:saved.buttonRows, buttons:saved.buttons, button:saved.button || null, clearImages:true,
     });
     this.composer.images = images;
     this.adaptation.clear();
@@ -375,6 +379,8 @@ export class StudioStore {
       draftId: null,
       doc: tpl.contentJson,
       options: tpl.options,
+      buttonRows: tpl.buttonRows,
+      buttons: tpl.buttons,
       button: tpl.button,
     });
     this.adaptation.clear();
@@ -405,7 +411,7 @@ export class StudioStore {
         protect_content: !!draft.options?.protect_content,
         disable_web_page_preview: !!draft.options?.disable_web_page_preview,
       },
-      button: draft.button || null,
+      buttonRows: normalizeButtonRows(draft.buttonRows, draft.buttons, draft.button),
     }); } catch { this.toast.show("Не удалось сохранить шаблон"); return false; }
     safeCall((cp) => cp.HapticFeedback.notificationOccurred("success"));
     this.toast.show(`Шаблон «${input.name}» сохранён`);
@@ -548,7 +554,7 @@ export class StudioStore {
         text: this.composer.text,
         entities: this.composer.entities.map(entity => ({ ...entity })),
         options: { ...this.composer.options },
-        button: this.composer.images.length <= 1 && this.composer.button ? { ...this.composer.button } : null,
+        buttonRows: this.composer.images.length <= 1 ? cloneButtonRows(this.composer.buttonRows) : [],
         images: this.composer.images.map(image => ({ ...image })),
         draftId: this.composer.activeDraftId,
         requestKey: reqKey,

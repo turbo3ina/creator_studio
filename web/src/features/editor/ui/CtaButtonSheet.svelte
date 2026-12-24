@@ -1,61 +1,127 @@
 <script lang="ts">
+  import ExternalLink from "@lucide/svelte/icons/external-link";
+  import Copy from "@lucide/svelte/icons/copy";
   import BottomSheet from "../../../shared/ui/BottomSheet.svelte";
+  import { createButtonId } from "../../../shared/lib/postButtons";
   import { isSafeHttpUrl } from "../../../shared/wb-chat/serializer";
   import { normalizeUrlField, normalizeUrlInput } from "../../../shared/wb-chat/urlInput";
-  import type { PostButton } from "../../../shared/types/studio";
+  import type {
+    PostButton,
+    PostButtonMode,
+    PostButtonStyle,
+  } from "../../../shared/types/studio";
 
-  const CTA_STYLES: Array<{ id: PostButton["style"]; label: string }> = [
+  const CTA_MODES: Array<{ id: PostButtonMode; label: string; hint: string }> = [
+    { id: "url", label: "Ссылка", hint: "Откроет веб-страницу по нажатию" },
+    { id: "copy_text", label: "Копировать", hint: "Скопирует промокод или текст в буфер" },
+  ];
+
+  const CTA_STYLES: Array<{ id: PostButtonStyle; label: string }> = [
     { id: "primary", label: "Основная" },
     { id: "success", label: "Зелёная" },
     { id: "danger", label: "Красная" },
     { id: "", label: "Обычная" },
   ];
 
+  const MAX_COPY_TEXT = 256;
+
   let {
     open = $bindable(false),
-    button = $bindable<PostButton | null>(null),
-    onDirty,
+    editingButton = null,
+    onSave,
+    onRemove,
   }: {
     open: boolean;
-    button: PostButton | null;
-    onDirty: () => void;
+    editingButton: PostButton | null;
+    onSave: (button: PostButton) => void;
+    onRemove?: (id: string) => void;
   } = $props();
 
+  let ctaMode = $state<PostButtonMode>("url");
   let ctaText = $state("");
   let ctaUrl = $state("");
-  let ctaStyle = $state<PostButton["style"]>("primary");
+  let ctaCopyText = $state("");
+  let ctaStyle = $state<PostButtonStyle>("primary");
   let errorMsg = $state("");
 
   // Sync draft form fields whenever the sheet opens
   $effect(() => {
     if (open) {
-      ctaText = button?.text || "";
-      ctaUrl = button?.url || "";
-      ctaStyle = button?.style ?? "primary";
+      ctaMode = editingButton?.mode ?? "url";
+      ctaText = editingButton?.text || "";
+      ctaUrl = editingButton?.url || "";
+      ctaCopyText = editingButton?.copyText || "";
+      ctaStyle = editingButton?.style ?? "primary";
       errorMsg = "";
     }
   });
 
+  const canSubmit = $derived.by(() => {
+    if (!ctaText.trim()) return false;
+    if (ctaMode === "copy_text") {
+      const c = ctaCopyText.trim();
+      return c.length > 0 && c.length <= MAX_COPY_TEXT;
+    }
+    return Boolean(ctaUrl.trim());
+  });
+
+  const activeModeHint = $derived(
+    CTA_MODES.find((m) => m.id === ctaMode)?.hint || "",
+  );
+
   function handleSave(ev: SubmitEvent) {
     ev.preventDefault();
     const t = ctaText.trim();
+    if (!t) {
+      errorMsg = "Введите текст кнопки";
+      return;
+    }
+    if (ctaMode === "copy_text") {
+      const c = ctaCopyText.trim();
+      if (!c) {
+        errorMsg = "Введите текст, который скопируется по нажатию";
+        return;
+      }
+      if (c.length > MAX_COPY_TEXT) {
+        errorMsg = `Текст для копирования не должен превышать ${MAX_COPY_TEXT} символов`;
+        return;
+      }
+      onSave({
+        id: editingButton?.id || createButtonId(),
+        text: t,
+        mode: "copy_text",
+        url: "",
+        copyText: c,
+        style: ctaStyle,
+      });
+      open = false;
+      return;
+    }
+
     const u = normalizeUrlInput(ctaUrl.trim());
-    if (!t || !u) {
-      errorMsg = "Заполните текст кнопки и ссылку";
+    if (!u) {
+      errorMsg = "Введите ссылку для кнопки";
       return;
     }
     if (!isSafeHttpUrl(u)) {
       errorMsg = "Ссылка должна начинаться с http:// или https://";
       return;
     }
-    button = { text: t, url: u, style: ctaStyle };
-    onDirty();
+    onSave({
+      id: editingButton?.id || createButtonId(),
+      text: t,
+      mode: "url",
+      url: u,
+      copyText: "",
+      style: ctaStyle,
+    });
     open = false;
   }
 
   function handleRemove() {
-    button = null;
-    onDirty();
+    if (editingButton && onRemove) {
+      onRemove(editingButton.id);
+    }
     open = false;
   }
 </script>
@@ -64,9 +130,34 @@
   polished
   lowerActions
   bind:open
-  title={button ? "Редактировать кнопку" : "Кнопка под постом"}
+  title={editingButton ? "Редактировать кнопку" : "Новая кнопка под постом"}
 >
   <form class="cta-form" onsubmit={handleSave}>
+    <div class="field-group">
+      <span>Режим кнопки</span>
+      <div class="mode-pills" role="group" aria-label="Режим кнопки">
+        {#each CTA_MODES as m (m.id)}
+          <button
+            type="button"
+            aria-pressed={ctaMode === m.id}
+            class={["mode-btn", ctaMode === m.id && "active"]}
+            onclick={() => {
+              ctaMode = m.id;
+              errorMsg = "";
+            }}
+          >
+            {#if m.id === "copy_text"}
+              <Copy size={14} strokeWidth={2} />
+            {:else}
+              <ExternalLink size={14} strokeWidth={2} />
+            {/if}
+            <span>{m.label}</span>
+          </button>
+        {/each}
+      </div>
+      <span class="field-hint">{activeModeHint}</span>
+    </div>
+
     <label class="field-group">
       <span>Текст кнопки</span>
       <input
@@ -75,26 +166,45 @@
         maxlength="64"
         bind:value={ctaText}
         oninput={() => (errorMsg = "")}
-        placeholder="Например: Открыть подборку"
+        placeholder={ctaMode === "copy_text"
+          ? "Например: Скопировать промокод"
+          : "Например: Открыть подборку"}
       />
     </label>
 
-    <label class="field-group">
-      <span>Ссылка (URL)</span>
-      <input
-        type="text"
-        inputmode="url"
-        autocapitalize="off"
-        spellcheck={false}
-        class="field"
-        value={ctaUrl}
-        oninput={(event) => {
-          ctaUrl = normalizeUrlField(event);
-          errorMsg = "";
-        }}
-        placeholder="https://..."
-      />
-    </label>
+    {#if ctaMode === "url"}
+      <label class="field-group">
+        <span>Ссылка (URL)</span>
+        <input
+          type="text"
+          inputmode="url"
+          autocapitalize="off"
+          spellcheck={false}
+          class="field"
+          value={ctaUrl}
+          oninput={(event) => {
+            ctaUrl = normalizeUrlField(event);
+            errorMsg = "";
+          }}
+          placeholder="https://..."
+        />
+      </label>
+    {:else}
+      <label class="field-group">
+        <span class="field-label-row">
+          <span>Текст для копирования</span>
+          <span class="field-counter">{ctaCopyText.length} / {MAX_COPY_TEXT}</span>
+        </span>
+        <input
+          type="text"
+          class="field"
+          maxlength={MAX_COPY_TEXT}
+          bind:value={ctaCopyText}
+          oninput={() => (errorMsg = "")}
+          placeholder="Например: PROMO2026"
+        />
+      </label>
+    {/if}
 
     <div class="field-group">
       <span>Стиль</span>
@@ -112,26 +222,35 @@
       </div>
     </div>
 
+    <div class="live-preview-wrap" aria-hidden="true">
+      <div class={["live-preview-btn", ctaStyle ? `st-${ctaStyle}` : ""]}>
+        <span class="live-preview-text">
+          {ctaText.trim() || (ctaMode === "copy_text" ? "Скопировать промокод" : "Текст кнопки")}
+        </span>
+        {#if ctaMode === "copy_text"}
+          <Copy size={13} strokeWidth={2} />
+        {:else}
+          <ExternalLink size={13} strokeWidth={2} />
+        {/if}
+      </div>
+    </div>
+
     {#if errorMsg}
       <div class="err-note" role="alert">{errorMsg}</div>
     {/if}
 
     <div class="actions">
-      {#if button}
+      {#if editingButton}
         <button type="button" class="btn-del" onclick={handleRemove}>
-          Убрать
+          Удалить
         </button>
       {:else}
         <button type="button" class="btn-sec" onclick={() => (open = false)}>
           Отмена
         </button>
       {/if}
-      <button
-        type="submit"
-        class="btn-pri"
-        disabled={!ctaText.trim() || !ctaUrl.trim()}
-      >
-        {button ? "Сохранить" : "Добавить кнопку"}
+      <button type="submit" class="btn-pri" disabled={!canSubmit}>
+        {editingButton ? "Сохранить" : "Добавить кнопку"}
       </button>
     </div>
   </form>
@@ -151,6 +270,52 @@
     font-size: 12px;
     font-weight: 600;
     color: var(--wb-polish-muted);
+  }
+
+  .field-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .field-counter {
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.78;
+  }
+
+  .field-hint {
+    font-size: 11.5px;
+    font-weight: 400;
+    opacity: 0.8;
+  }
+
+  .mode-pills {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .mode-btn {
+    min-height: 40px;
+    border: 1px solid var(--wb-sep);
+    border-radius: 8px;
+    background: var(--wb-surface);
+    color: var(--wb-polish-muted);
+    font-size: 13px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+
+  .mode-btn.active {
+    border-color: var(--wb-accent);
+    background: color-mix(in srgb, var(--wb-accent) 14%, var(--wb-surface));
+    color: var(--wb-accent);
   }
 
   .field {
@@ -201,6 +366,49 @@
     border-color: var(--wb-accent);
     background: color-mix(in srgb, var(--wb-accent) 14%, var(--wb-surface));
     color: var(--wb-accent);
+  }
+
+  .live-preview-wrap {
+    padding-top: 2px;
+  }
+
+  .live-preview-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 38px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--wb-sep);
+    background: var(--wb-bg);
+    color: var(--wb-accent);
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+
+  .live-preview-btn.st-primary {
+    border-color: transparent;
+    background: var(--wb-accent);
+    color: var(--wb-accent-text);
+  }
+
+  .live-preview-btn.st-success {
+    border-color: transparent;
+    background: var(--wb-success);
+    color: #fff;
+  }
+
+  .live-preview-btn.st-danger {
+    border-color: transparent;
+    background: var(--wb-danger);
+    color: #fff;
+  }
+
+  .live-preview-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .err-note {

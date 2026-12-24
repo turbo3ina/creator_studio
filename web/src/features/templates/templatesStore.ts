@@ -1,4 +1,5 @@
-import type { PostButton, PostOptions } from "../../shared/types/studio";
+import type { LegacyOrCurrentButton, PostButton, PostButtonRow, PostOptions, StoredButtonRow } from "../../shared/types/studio";
+import { flattenButtonRows, normalizeButtonRows } from "../../shared/lib/postButtons.ts";
 
 export interface PostTemplate {
   id: string;
@@ -9,7 +10,9 @@ export interface PostTemplate {
   contentJson: Record<string, unknown>;
   previewText: string;
   options: PostOptions;
-  button: PostButton | null;
+  button?: LegacyOrCurrentButton | null;
+  buttons?: PostButton[];
+  buttonRows?: StoredButtonRow[];
   createdAt: number;
 }
 
@@ -57,8 +60,12 @@ export function createCustomTemplate(input: {
   contentJson: Record<string, unknown>;
   previewText: string;
   options: PostOptions;
-  button: PostButton | null;
+  button?: LegacyOrCurrentButton | null;
+  buttons?: PostButton[];
+  buttonRows?: PostButtonRow[];
 }): PostTemplate {
+  const buttonRows = normalizeButtonRows(input.buttonRows, input.buttons, input.button);
+  const buttons = flattenButtonRows(buttonRows);
   return {
     id: `tpl_u_${crypto.randomUUID()}`,
     name: input.name.trim().slice(0, 64),
@@ -68,7 +75,9 @@ export function createCustomTemplate(input: {
     contentJson: input.contentJson,
     previewText: input.previewText.slice(0, 180),
     options: { ...input.options },
-    button: input.button ? { ...input.button } : null,
+    button: buttons[0] ? { ...buttons[0] } : null,
+    buttons,
+    buttonRows,
     createdAt: Date.now(),
   };
 

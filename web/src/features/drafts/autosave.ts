@@ -1,7 +1,9 @@
 import type {
+  LegacyOrCurrentButton,
   PostButton,
   PostOptions,
   PublicationAttempt,
+  StoredButtonRow,
   WbMessageEntity,
 } from "../../shared/types/studio";
 
@@ -17,7 +19,9 @@ export interface AutosaveSnapshot {
   entities: WbMessageEntity[];
   contentJson: Record<string, unknown> | null;
   options: PostOptions;
-  button: PostButton | null;
+  button?: LegacyOrCurrentButton | null;
+  buttons?: PostButton[];
+  buttonRows?: StoredButtonRow[];
   savedAt: number;
   publicationAttempt?: PublicationAttempt | null;
 }
@@ -28,7 +32,11 @@ export function loadAutosaveSnapshot(): AutosaveSnapshot | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as AutosaveSnapshot;
     if (!parsed || typeof parsed.savedAt !== "number") return null;
-    if (!parsed.text?.trim() && !parsed.button && !parsed.publicationAttempt?.mediaCount) return null;
+    const hasButtons =
+      (Array.isArray(parsed.buttonRows) && parsed.buttonRows.length > 0) ||
+      (Array.isArray(parsed.buttons) && parsed.buttons.length > 0) ||
+      Boolean(parsed.button);
+    if (!parsed.text?.trim() && !hasButtons && !parsed.publicationAttempt?.mediaCount) return null;
     return parsed;
   } catch {
     return null;

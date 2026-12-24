@@ -34,6 +34,61 @@ func TestFormattedPublication(t *testing.T) {
 	}
 }
 
+func TestMultipleButtonsAndCopyText(t *testing.T) {
+	base, s, store := newTestAPI(t)
+	scriptLaunch(s, 42, "Автор", false, "")
+	allowChat(s, store)
+	s.ScriptOK("sendMessage", params{"message_id": 812})
+	multiPost := `{"launch":"demo","chatId":-500,"text":"Акция","requestKey":"1123456789abcdef0123456789abcdef","buttons":[{"text":"Открыть","url":"https://example.org","style":"primary"},{"text":"Промокод","copy_text":{"text":"PROMO2026"},"style":"success"},{"text":"Обычная","url":"https://wb.ru","style":""}]}`
+	code, body := postJSON(t, base+"/api/posts", multiPost)
+	if code != 200 || !strings.Contains(body, "812") {
+		t.Fatal(code, body)
+	}
+	m := s.requests("sendMessage")[0]
+	rm, ok := m["reply_markup"].(map[string]any)
+	if !ok {
+		t.Fatal("missing reply_markup", m)
+	}
+	kb, ok := rm["inline_keyboard"].([]any)
+	if !ok || len(kb) != 3 {
+		t.Fatalf("expected 3 keyboard rows, got %#v", rm["inline_keyboard"])
+	}
+	row1 := kb[1].([]any)[0].(map[string]any)
+	ct := row1["copy_text"].(map[string]any)
+	if row1["text"] != "Промокод" || ct["text"] != "PROMO2026" || row1["style"] != "success" {
+		t.Fatalf("unexpected copy_text button: %#v", row1)
+	}
+
+	// 2D buttonRows: two buttons side-by-side in row 0, one button in row 1
+	scriptLaunch(s, 42, "Автор", false, "")
+	allowChat(s, store)
+	s.ScriptOK("sendMessage", params{"message_id": 813})
+	rowsPost := `{"launch":"demo","chatId":-500,"text":"Сетка","requestKey":"2123456789abcdef0123456789abcdef","buttonRows":[[{"text":"Слева","url":"https://wb.ru","style":"primary"},{"text":"Справа","copy_text":{"text":"CODE"},"style":"success"}],[{"text":"Нижняя","url":"https://example.org"}]]}`
+	code, body = postJSON(t, base+"/api/posts", rowsPost)
+	if code != 200 || !strings.Contains(body, "813") {
+		t.Fatal(code, body)
+	}
+	m2 := s.requests("sendMessage")[1]
+	kb2 := m2["reply_markup"].(map[string]any)["inline_keyboard"].([]any)
+	if len(kb2) != 2 || len(kb2[0].([]any)) != 2 || len(kb2[1].([]any)) != 1 {
+		t.Fatalf("expected 2x[2,1] inline_keyboard, got %#v", kb2)
+	}
+
+	// Reject invalid button definitions
+	tooLongCopy := strings.Repeat("A", 257)
+	for _, bad := range []string{
+		`{"launch":"demo","chatId":-500,"text":"Акция","requestKey":"1123456789abcdef0123456789abcdef","buttons":[{"text":"Оба","url":"https://wb.ru","copy_text":{"text":"X"}}]}`,
+		`{"launch":"demo","chatId":-500,"text":"Акция","requestKey":"1123456789abcdef0123456789abcdef","buttons":[{"text":"Пусто"}]}`,
+		`{"launch":"demo","chatId":-500,"text":"Акция","requestKey":"1123456789abcdef0123456789abcdef","buttons":[{"text":"Промо","copy_text":{"text":"   "}}]}`,
+		`{"launch":"demo","chatId":-500,"text":"Акция","requestKey":"1123456789abcdef0123456789abcdef","buttons":[{"text":"Длинно","copy_text":{"text":"` + tooLongCopy + `"}}]}`,
+	} {
+		scriptLaunch(s, 42, "Автор", false, "")
+		if c, _ := postJSON(t, base+"/api/posts", bad); c != 422 {
+			t.Fatalf("expected 422, got %d for %s", c, bad)
+		}
+	}
+}
+
 func TestStudioMedia(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if err := r.ParseMultipartForm(1 << 20); err != nil {

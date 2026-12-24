@@ -22,7 +22,7 @@
   >
     <Tabs.List class="seg-nav" aria-label="Режим работы">
       <Tabs.Trigger value="editor" class="seg-btn">Редактор</Tabs.Trigger>
-      <Tabs.Trigger value="preview" class="seg-btn">Превью</Tabs.Trigger>
+      <Tabs.Trigger value="preview" class="seg-btn" data-tour="preview-tab">Превью</Tabs.Trigger>
     </Tabs.List>
   </Tabs.Root>
 </div>

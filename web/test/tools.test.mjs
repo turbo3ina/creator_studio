@@ -312,7 +312,420 @@ test("reopening a publication reconstructs UTF-16 formatting and multiline block
   assert.ok(!JSON.stringify(escaped).includes("javascript"));
 });
 
-import { parseOnboarding, reconcileOnboarding, stepIndex, onboardingSteps, terminal } from "../src/features/onboarding/state.ts";
+import {
+  parseOnboarding,
+  reconcileOnboarding,
+  stepIndex,
+  onboardingSteps,
+  tourSteps,
+  isTourStep,
+  normalizeStep,
+  shouldAutoShowOnboarding,
+  nextOnboardingStep,
+  prevOnboardingStep,
+  terminal,
+} from "../src/features/onboarding/state.ts";
+import { TOUR_STEP_CONFIG } from "../src/features/onboarding/tourSteps.ts";
+import {
+  normalizeButtons,
+  normalizeButtonRows,
+  toApiButtons,
+  toApiButtonRows,
+  formatButtonsSummary,
+  formatButtonRowsSummary,
+} from "../src/shared/lib/postButtons.ts";
+import {
+  buildPreviewRows,
+  extractBaseRows,
+  finalizePreviewRows,
+  moveRowToIndex,
+  resolveLiveButtonTarget,
+  resolveLiveRowIndex,
+  rowsLayoutEqual,
+  sameDropTarget,
+} from "../src/shared/lib/postButtonsDnd.ts";
+
+test("postButtons normalizes legacy single buttons, 2D rows, copy_text buttons, and formats Russian counts", () => {
+  const legacy = normalizeButtons(undefined, { text: "Открыть", url: "https://wb.ru", style: "primary" });
+  assert.equal(legacy.length, 1);
+  assert.equal(legacy[0].mode, "url");
+  assert.equal(legacy[0].url, "https://wb.ru");
+  assert.ok(legacy[0].id);
+
+  const mixed = normalizeButtons([
+    { text: "Каталог", url: "https://wb.ru", style: "primary" },
+    { text: "Промокод", copy_text: { text: "SALE2026" }, style: "success" },
+    { id: "dup", text: "Первая", mode: "copy_text", copyText: "A" },
+    { id: "dup", text: "Вторая", mode: "url", url: "https://example.org" },
+  ]);
+  assert.equal(mixed.length, 4);
+  assert.equal(mixed[1].mode, "copy_text");
+  assert.equal(mixed[1].copyText, "SALE2026");
+  assert.notEqual(mixed[2].id, mixed[3].id);
+
+  const wire = toApiButtons(mixed.slice(0, 2));
+  assert.deepEqual(wire, [
+    { text: "Каталог", style: "primary", url: "https://wb.ru" },
+    { text: "Промокод", style: "success", copy_text: { text: "SALE2026" } },
+  ]);
+
+  const rowsFromMatrix = normalizeButtonRows([
+    [
+      { text: "Слева", url: "https://wb.ru", style: "primary" },
+      { text: "Справа", copy_text: { text: "CODE" }, style: "success" },
+    ],
+    [],
+    [{ text: "Нижняя", url: "https://example.org" }],
+  ]);
+  assert.equal(rowsFromMatrix.length, 2);
+  assert.equal(rowsFromMatrix[0].items.length, 2);
+  assert.equal(rowsFromMatrix[1].items.length, 1);
+  assert.equal(formatButtonRowsSummary(rowsFromMatrix), "3 кнопки");
+  assert.deepEqual(toApiButtonRows(rowsFromMatrix), [
+    [
+      { text: "Слева", style: "primary", url: "https://wb.ru" },
+      { text: "Справа", style: "success", copy_text: { text: "CODE" } },
+    ],
+    [{ text: "Нижняя", style: "", url: "https://example.org" }],
+  ]);
+
+  // Legacy single button migrates to 1x1 row
+  const fromLegacy = normalizeButtonRows(undefined, undefined, { text: "Одна", url: "https://wb.ru" });
+  assert.equal(fromLegacy.length, 1);
+  assert.equal(fromLegacy[0].items.length, 1);
+
+  assert.equal(formatButtonsSummary([]), "");
+  assert.equal(formatButtonsSummary(mixed.slice(0, 1)), "кнопка «Каталог»");
+  assert.equal(formatButtonsSummary(mixed.slice(0, 2)), "2 кнопки");
+  assert.equal(formatButtonsSummary(Array.from({ length: 5 }, (_, i) => ({ ...mixed[0], id: `b${i}` }))), "5 кнопок");
+});
+
+test("postButtonsDnd live preview separates vertical reorder from 50% horizontal merge without jitter", () => {
+  const mkBtn = (id) => ({ id, text: id, mode: "url", url: "https://wb.ru", copyText: "", style: "" });
+  const rows3 = [
+    { id: "r0", items: [mkBtn("a")] },
+    { id: "r1", items: [mkBtn("b")] },
+    { id: "r2", items: [mkBtn("c")] },
+  ];
+  const layout = {
+    listTop: 0,
+    initialScrollTop: 0,
+    rowLeft: 0,
+    rowRight: 340,
+    rowHeight: 38,
+    rowGap: 6,
+  };
+  const baseA = extractBaseRows(rows3, "a");
+  assert.deepEqual(
+    baseA.map((r) => r.items.map((b) => b.id)),
+    [["b"], ["c"]],
+  );
+
+  // Straight vertical drag from center (50%) or right side (75%) stays standalone-row reorder
+  const vertCenter = resolveLiveButtonTarget({
+    sourceRowId: "r0",
+    sourceRowIndex: 0,
+    sourceRowItemCount: 1,
+    origRowCount: 3,
+    baseRows: baseA,
+    layout,
+    currentScrollTop: 0,
+    startX: 170,
+    clientX: 175,
+    clientY: 60,
+    prevTarget: { kind: "new-row", insertAt: 0 },
+  });
+  assert.deepEqual(vertCenter, { kind: "new-row", insertAt: 1 });
+  const previewVert = buildPreviewRows(baseA, rows3[0].items[0], "r0", 1, vertCenter);
+  assert.deepEqual(
+    previewVert.map((r) => r.items.map((b) => b.id)),
+    [["b"], ["a"], ["c"]],
+  );
+  assert.equal(previewVert[1].id, "r0");
+
+  const vertRightGrab = resolveLiveButtonTarget({
+    sourceRowId: "r0",
+    sourceRowIndex: 0,
+    sourceRowItemCount: 1,
+    origRowCount: 3,
+    baseRows: baseA,
+    layout,
+    currentScrollTop: 0,
+    startX: 255,
+    clientX: 258,
+    clientY: 110,
+    prevTarget: { kind: "new-row", insertAt: 0 },
+  });
+  assert.deepEqual(vertRightGrab, { kind: "new-row", insertAt: 2 });
+
+  // Pulling right past 50% threshold over row enters merge mode
+  const merged = resolveLiveButtonTarget({
+    sourceRowId: "r0",
+    sourceRowIndex: 0,
+    sourceRowItemCount: 1,
+    origRowCount: 3,
+    baseRows: baseA,
+    layout,
+    currentScrollTop: 0,
+    startX: 170,
+    clientX: 230,
+    clientY: 20,
+    prevTarget: { kind: "new-row", insertAt: 0 },
+  });
+  assert.deepEqual(merged, { kind: "merge-row", targetRowId: "r1", insertIndex: 1 });
+  const previewMerged = buildPreviewRows(baseA, rows3[0].items[0], "r0", 1, merged);
+  assert.deepEqual(
+    previewMerged.map((r) => r.items.map((b) => b.id)),
+    [["b", "a"], ["c"]],
+  );
+
+  // Two-row case: dragging top button down-and-right onto bottom row merges into it
+  const rows2 = [
+    { id: "r0", items: [mkBtn("a")] },
+    { id: "r1", items: [mkBtn("b")] },
+  ];
+  const base2 = extractBaseRows(rows2, "a");
+  const merged2 = resolveLiveButtonTarget({
+    sourceRowId: "r0",
+    sourceRowIndex: 0,
+    sourceRowItemCount: 1,
+    origRowCount: 2,
+    baseRows: base2,
+    layout,
+    currentScrollTop: 0,
+    startX: 170,
+    clientX: 235,
+    clientY: 58,
+    prevTarget: { kind: "new-row", insertAt: 0 },
+  });
+  assert.deepEqual(merged2, { kind: "merge-row", targetRowId: "r1", insertIndex: 1 });
+
+  // Hysteresis keeps merge active between 42% and 50%, exits cleanly below 42%
+  const stayMerged = resolveLiveButtonTarget({
+    sourceRowId: "r0",
+    sourceRowIndex: 0,
+    sourceRowItemCount: 1,
+    origRowCount: 3,
+    baseRows: baseA,
+    layout,
+    currentScrollTop: 0,
+    startX: 100,
+    clientX: 155,
+    clientY: 20,
+    prevTarget: merged,
+  });
+  assert.equal(stayMerged.kind, "merge-row");
+  assert.equal(sameDropTarget(stayMerged, merged), true);
+
+  const exitedMerge = resolveLiveButtonTarget({
+    sourceRowId: "r0",
+    sourceRowIndex: 0,
+    sourceRowItemCount: 1,
+    origRowCount: 3,
+    baseRows: baseA,
+    layout,
+    currentScrollTop: 0,
+    startX: 100,
+    clientX: 120,
+    clientY: 60,
+    prevTarget: stayMerged,
+  });
+  assert.deepEqual(exitedMerge, { kind: "new-row", insertAt: 1 });
+
+  // Full row (4 buttons) refuses merge and stays vertical standalone reorder
+  const rowsWithFull = [
+    { id: "r0", items: [mkBtn("a")] },
+    { id: "r1", items: [mkBtn("b"), mkBtn("c"), mkBtn("d"), mkBtn("e")] },
+  ];
+  const baseFull = extractBaseRows(rowsWithFull, "a");
+  const overFull = resolveLiveButtonTarget({
+    sourceRowId: "r0",
+    sourceRowIndex: 0,
+    sourceRowItemCount: 1,
+    origRowCount: 2,
+    baseRows: baseFull,
+    layout,
+    currentScrollTop: 0,
+    startX: 100,
+    clientX: 280,
+    clientY: 60,
+    prevTarget: { kind: "new-row", insertAt: 0 },
+  });
+  assert.deepEqual(overFull, { kind: "new-row", insertAt: 1 });
+
+  // Multi-button row: intra-row horizontal reorder & vertical split into new row
+  const multiRow = [{ id: "r0", items: [mkBtn("a"), mkBtn("b"), mkBtn("c")] }];
+  const baseC = extractBaseRows(multiRow, "c");
+  const intra = resolveLiveButtonTarget({
+    sourceRowId: "r0",
+    sourceRowIndex: 0,
+    sourceRowItemCount: 3,
+    origRowCount: 1,
+    baseRows: baseC,
+    layout,
+    currentScrollTop: 0,
+    startX: 280,
+    clientX: 40,
+    clientY: 20,
+    prevTarget: { kind: "reorder-in-row", rowId: "r0", insertIndex: 2 },
+  });
+  assert.deepEqual(intra, { kind: "reorder-in-row", rowId: "r0", insertIndex: 0 });
+  assert.deepEqual(
+    buildPreviewRows(baseC, multiRow[0].items[2], "r0", 3, intra).map((r) =>
+      r.items.map((b) => b.id),
+    ),
+    [["c", "a", "b"]],
+  );
+
+  // Splitting out below the only row produces a fresh row ID on finalize
+  const splitBelow = resolveLiveButtonTarget({
+    sourceRowId: "r0",
+    sourceRowIndex: 0,
+    sourceRowItemCount: 3,
+    origRowCount: 1,
+    baseRows: baseC,
+    layout,
+    currentScrollTop: 0,
+    startX: 280,
+    clientX: 280,
+    clientY: 60,
+    prevTarget: { kind: "reorder-in-row", rowId: "r0", insertIndex: 2 },
+  });
+  assert.deepEqual(splitBelow, { kind: "new-row", insertAt: 1 });
+  const finalizedSplit = finalizePreviewRows(
+    buildPreviewRows(baseC, multiRow[0].items[2], "r0", 3, splitBelow),
+  );
+  assert.deepEqual(
+    finalizedSplit.map((r) => r.items.map((b) => b.id)),
+    [["a", "b"], ["c"]],
+  );
+  assert.notEqual(finalizedSplit[1].id, "__dnd_new_row__");
+  assert.equal(rowsLayoutEqual(rows3, rows3), true);
+  assert.equal(rowsLayoutEqual(rows3, previewVert), false);
+
+  // Whole-row live reorder
+  assert.equal(resolveLiveRowIndex(10, layout, 0, 3), 0);
+  assert.equal(resolveLiveRowIndex(60, layout, 0, 3), 1);
+  assert.equal(resolveLiveRowIndex(110, layout, 0, 3), 2);
+  assert.deepEqual(
+    moveRowToIndex(rows3, "r0", 2).map((r) => r.id),
+    ["r1", "r2", "r0"],
+  );
+  assert.equal(moveRowToIndex(rows3, "r0", 0), rows3);
+
+  // Splitting a button directly above its multi-button row (sourceRowIndex >= 1):
+  // [[c], [a, b]] -> [[c], [a], [b]] must be reachable!
+  const multiRowSecond = [
+    { id: "r0", items: [mkBtn("c")] },
+    { id: "r1", items: [mkBtn("a"), mkBtn("b")] },
+  ];
+  const baseFromSecond = extractBaseRows(multiRowSecond, "a");
+  const splitDirectlyAbove = resolveLiveButtonTarget({
+    sourceRowId: "r1",
+    sourceRowIndex: 1,
+    sourceRowItemCount: 2,
+    origRowCount: 2,
+    baseRows: baseFromSecond,
+    layout,
+    currentScrollTop: 0,
+    startX: 85,
+    clientX: 85,
+    clientY: 36, // just above r1 (top = 44), below r0 midpoint (19)
+    prevTarget: { kind: "reorder-in-row", rowId: "r1", insertIndex: 0 },
+  });
+  assert.deepEqual(splitDirectlyAbove, { kind: "new-row", insertAt: 1 });
+  assert.deepEqual(
+    buildPreviewRows(baseFromSecond, multiRowSecond[1].items[0], "r1", 2, splitDirectlyAbove).map(
+      (r) => r.items.map((b) => b.id),
+    ),
+    [["c"], ["a"], ["b"]],
+  );
+
+  // Dragging from a multi-button row into the last row below when displayRows expands to origRowCount + 1
+  const multiTop = [
+    { id: "r0", items: [mkBtn("a"), mkBtn("b")] },
+    { id: "r1", items: [mkBtn("c"), mkBtn("d")] },
+  ];
+  const baseFromTop = extractBaseRows(multiTop, "a");
+  const mergeIntoLastRowMid = resolveLiveButtonTarget({
+    sourceRowId: "r0",
+    sourceRowIndex: 0,
+    sourceRowItemCount: 2,
+    origRowCount: 2,
+    baseRows: baseFromTop,
+    layout,
+    currentScrollTop: 0,
+    startX: 85,
+    clientX: 200, // between c (85) and d (255) -> insertIndex 1
+    clientY: 100, // bottom row expanded position
+    prevTarget: { kind: "new-row", insertAt: 1 },
+  });
+  assert.deepEqual(mergeIntoLastRowMid, { kind: "merge-row", targetRowId: "r1", insertIndex: 1 });
+
+  const mergeIntoLastRowEnd = resolveLiveButtonTarget({
+    sourceRowId: "r0",
+    sourceRowIndex: 0,
+    sourceRowItemCount: 2,
+    origRowCount: 2,
+    baseRows: baseFromTop,
+    layout,
+    currentScrollTop: 0,
+    startX: 85,
+    clientX: 290, // right of d (255) -> insertIndex 2
+    clientY: 100,
+    prevTarget: mergeIntoLastRowMid,
+  });
+  assert.deepEqual(mergeIntoLastRowEnd, { kind: "merge-row", targetRowId: "r1", insertIndex: 2 });
+
+  // Scroll offset shifts contentY accurately
+  const scrolledTarget = resolveLiveButtonTarget({
+    sourceRowId: "r0",
+    sourceRowIndex: 0,
+    sourceRowItemCount: 1,
+    origRowCount: 3,
+    baseRows: baseA,
+    layout,
+    currentScrollTop: 44, // scrolled down by 1 row
+    startX: 170,
+    clientX: 170,
+    clientY: 20, // contentY = 20 + 44 = 64 -> slot 1
+    prevTarget: { kind: "new-row", insertAt: 0 },
+  });
+  assert.deepEqual(scrolledTarget, { kind: "new-row", insertAt: 1 });
+
+  // Dragging near the right edge of the track still allows merging without leaving the viewport
+  const rightEdgeMerge = resolveLiveButtonTarget({
+    sourceRowId: "r0",
+    sourceRowIndex: 0,
+    sourceRowItemCount: 1,
+    origRowCount: 2,
+    baseRows: base2,
+    layout,
+    currentScrollTop: 0,
+    startX: 330, // only 10px from rowRight (340)
+    clientX: 339, // dx = 9 >= 8, stays inside rowRight
+    clientY: 58,
+    prevTarget: { kind: "new-row", insertAt: 0 },
+  });
+  assert.deepEqual(rightEdgeMerge, { kind: "merge-row", targetRowId: "r1", insertIndex: 1 });
+
+  // Dragging from left row-drag-handle (startX < rowLeft) still works cleanly
+  const fromHandleMerge = resolveLiveButtonTarget({
+    sourceRowId: "r0",
+    sourceRowIndex: 0,
+    sourceRowItemCount: 1,
+    origRowCount: 2,
+    baseRows: base2,
+    layout,
+    currentScrollTop: 0,
+    startX: -15,
+    clientX: 190,
+    clientY: 58,
+    prevTarget: { kind: "new-row", insertAt: 0 },
+  });
+  assert.deepEqual(fromHandleMerge, { kind: "merge-row", targetRowId: "r1", insertIndex: 1 });
+});
+
 test("onboarding uses stable steps, migrates local history and never resets server completion", () => {
   const started = {status:"in_progress",step:"preview"};
   const done = {status:"completed",step:"library"};
@@ -328,4 +741,34 @@ test("onboarding uses stable steps, migrates local history and never resets serv
   assert.equal(reconcileOnboarding(started,{status:"in_progress",step:"editor"}),null);
   assert.equal(onboardingSteps(false)[stepIndex("assistant",false)],"preview");
   assert.equal(onboardingSteps(true)[stepIndex("library",true)],"library");
+
+  // Bubble tour starts from step 2 (after "connect") and respects canCorrect
+  assert.deepEqual(tourSteps(true), ["editor", "assistant", "preview", "publish", "library"]);
+  assert.deepEqual(tourSteps(false), ["editor", "preview", "publish", "library"]);
+  assert.equal(isTourStep("connect"), false);
+  assert.equal(isTourStep("editor"), true);
+  assert.equal(normalizeStep("assistant", false), "preview");
+  assert.equal(normalizeStep("assistant", true), "assistant");
+
+  // Auto-show runs once until terminal (skipped / completed / legacy)
+  assert.equal(shouldAutoShowOnboarding(fresh), true);
+  assert.equal(shouldAutoShowOnboarding(started), true);
+  assert.equal(shouldAutoShowOnboarding(done), false);
+  assert.equal(shouldAutoShowOnboarding({ status: "skipped", step: "editor" }), false);
+  assert.equal(shouldAutoShowOnboarding({ status: "legacy", step: "connect" }), false);
+
+  // Step navigation across sheet -> bubbles and back
+  assert.equal(nextOnboardingStep("connect", true), "editor");
+  assert.equal(nextOnboardingStep("editor", false), "preview");
+  assert.equal(nextOnboardingStep("library", true), null);
+  assert.equal(prevOnboardingStep("editor", true), "connect");
+  assert.equal(prevOnboardingStep("preview", false), "editor");
+  assert.equal(prevOnboardingStep("connect", true), null);
+
+  // Every tour step has a valid bubble config and target selector
+  for (const step of tourSteps(true)) {
+    const cfg = TOUR_STEP_CONFIG[step];
+    assert.ok(cfg && cfg.title && cfg.text);
+    assert.ok(Array.isArray(cfg.selectors) && cfg.selectors.length > 0);
+  }
 });

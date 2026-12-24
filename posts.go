@@ -22,28 +22,78 @@ type entity struct {
 	URL      string `json:"url,omitempty"`
 	Language string `json:"language,omitempty"`
 }
+type copyTextButton struct {
+	Text string `json:"text"`
+}
 type linkButton struct {
-	Text  string `json:"text"`
-	URL   string `json:"url"`
-	Style string `json:"style,omitempty"`
+	Text     string          `json:"text"`
+	URL      string          `json:"url,omitempty"`
+	CopyText *copyTextButton `json:"copy_text,omitempty"`
+	Style    string          `json:"style,omitempty"`
 }
 type photo struct {
 	Base64  []byte
 	Spoiler bool
 }
 type publication struct {
-	ChatID   int64
-	Text     string
-	Entities []entity
-	Button   *linkButton
-	Images   []photo
-	Options  struct {
+	ChatID     int64
+	Text       string
+	Entities   []entity
+	Button     *linkButton
+	Buttons    []linkButton
+	ButtonRows [][]linkButton
+	Images     []photo
+	Options    struct {
 		Silent      bool `json:"disable_notification"`
 		Protect     bool `json:"protect_content"`
 		HidePreview bool `json:"disable_web_page_preview"`
 	}
 	RequestKey string
 	Due        int64
+}
+
+func (p *publication) effectiveButtonRows() [][]linkButton {
+	if len(p.ButtonRows) > 0 {
+		rows := make([][]linkButton, 0, len(p.ButtonRows))
+		for _, row := range p.ButtonRows {
+			if len(row) > 0 {
+				rows = append(rows, row)
+			}
+		}
+		if len(rows) > 0 {
+			return rows
+		}
+	}
+	if len(p.Buttons) > 0 {
+		rows := make([][]linkButton, len(p.Buttons))
+		for i, b := range p.Buttons {
+			rows[i] = []linkButton{b}
+		}
+		return rows
+	}
+	if p.Button != nil {
+		return [][]linkButton{{*p.Button}}
+	}
+	return nil
+}
+
+func flattenButtonRows(rows [][]linkButton) []linkButton {
+	if len(rows) == 0 {
+		return nil
+	}
+	var flat []linkButton
+	for _, row := range rows {
+		flat = append(flat, row...)
+	}
+	return flat
+}
+
+func firstButton(btns []linkButton) *linkButton {
+	if len(btns) == 0 {
+		return nil
+	}
+	b := btns[0]
+	return &b
 }
 
 var requestKeyPattern = regexp.MustCompile("^[0-9a-f]{32}$")
@@ -67,14 +117,32 @@ func (p *publication) validateContent() string {
 	if p.Due != 0 && p.Due <= time.Now().UnixMilli() {
 		return "Выберите время в будущем."
 	}
-	if b := p.Button; b != nil {
-		if len(p.Images) > 1 || strings.TrimSpace(b.Text) == "" || !validLink(b.URL) {
-			return "Проверьте кнопку и ссылку."
+	if rows := p.effectiveButtonRows(); len(rows) > 0 {
+		if len(p.Images) > 1 {
+			return "Проверьте кнопки и вложения."
 		}
-		switch b.Style {
-		case "", "success", "danger", "primary":
-		default:
-			return "Некорректный цвет кнопки."
+		for _, row := range rows {
+			for _, b := range row {
+				if strings.TrimSpace(b.Text) == "" || utf16Len(b.Text) > 64 {
+					return "Проверьте текст кнопки."
+				}
+				hasURL := b.URL != ""
+				hasCopy := b.CopyText != nil
+				if hasURL == hasCopy {
+					return "Проверьте кнопку и действие."
+				}
+				if hasURL && !validLink(b.URL) {
+					return "Проверьте кнопку и ссылку."
+				}
+				if hasCopy && (strings.TrimSpace(b.CopyText.Text) == "" || utf16Len(b.CopyText.Text) > 256) {
+					return "Проверьте текст для копирования (от 1 до 256 символов)."
+				}
+				switch b.Style {
+				case "", "success", "danger", "primary":
+				default:
+					return "Некорректный цвет кнопки."
+				}
+			}
 		}
 	}
 	for _, e := range p.Entities {
@@ -252,8 +320,8 @@ type receipt struct {
 
 func (b *botClient) deliver(ctx context.Context, p *publication) (int64, error) {
 	fields := params{"chat_id": p.ChatID, "request_key": p.RequestKey, "disable_notification": p.Options.Silent, "protect_content": p.Options.Protect}
-	if p.Button != nil {
-		fields["reply_markup"] = params{"inline_keyboard": [][]*linkButton{{p.Button}}}
+	if rows := p.effectiveButtonRows(); len(rows) > 0 {
+		fields["reply_markup"] = params{"inline_keyboard": rows}
 	}
 	var result receipt
 	var err error

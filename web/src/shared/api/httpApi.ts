@@ -1,5 +1,6 @@
 import { deletedDefaultsStorageKey, readDeletedDefaultTemplateIds, isDefaultTemplate } from "../../features/templates/templatesStore";
 import { NEW_ONBOARDING, parseOnboarding, reconcileOnboarding, terminal, type OnboardingState } from "../../features/onboarding/state";
+import { cloneButtonRows, flattenButtonRows, toApiButtonRows } from "../lib/postButtons";
 import { getChatPage } from "../wb-chat/chatPage";
 import { withRequestDeadline } from "./requestDeadline";
 import type {
@@ -231,6 +232,7 @@ export async function authenticate() {
   cacheOnboarding(session.onboarding);
 }
 export function postPayload(p: PublishPostInput) {
+  const buttonRows = toApiButtonRows(p.buttonRows || []);
   return {
     chatId: p.channelId,
     channelTitle: cachedChannels.find(c => c.id === p.channelId)?.title || "",
@@ -238,7 +240,7 @@ export function postPayload(p: PublishPostInput) {
     text: p.text,
     entities: p.entities,
     options: p.options,
-    button: p.button,
+    buttonRows,
     images: p.images.map(({ base64, spoiler }) => ({ base64, spoiler })),
   };
 }
@@ -290,6 +292,8 @@ export const httpApi = {
   ): Promise<{ ok: true; draft: StudioDraft }> {
     const local = loadLocalState();
     const id = input.id || `draft_${crypto.randomUUID()}`;
+    const buttonRows = cloneButtonRows(input.buttonRows);
+    const flatButtons = flattenButtonRows(buttonRows);
     const draft: StudioDraft = {
       id,
       userId: cachedUser.id,
@@ -298,7 +302,9 @@ export const httpApi = {
       text: input.text,
       entities: input.entities,
       options: { ...input.options },
-      button: input.button ? { ...input.button } : null,
+      button: flatButtons[0] ? { ...flatButtons[0] } : null,
+      buttons: flatButtons,
+      buttonRows,
       updatedAt: Date.now(),
       publicationAttempt: input.publicationAttempt,
     };
@@ -339,6 +345,8 @@ export const httpApi = {
     const messageId = data.messageId;
     const local = loadLocalState();
     const channel = cachedChannels.find((c) => c.id === params.channelId);
+    const buttonRows = cloneButtonRows(params.buttonRows);
+    const flatButtons = flattenButtonRows(buttonRows);
     const post: PublishedPost = {
       id: `go_p_${params.requestKey}`,
       messageId,
@@ -353,7 +361,9 @@ export const httpApi = {
       text: params.text,
       entities: params.entities,
       options: { ...params.options },
-      button: params.button ? { ...params.button } : null,
+      button: flatButtons[0] ? { ...flatButtons[0] } : null,
+      buttons: flatButtons,
+      buttonRows,
       requestKey: params.requestKey,
       publishedAt: Date.now(),
     };

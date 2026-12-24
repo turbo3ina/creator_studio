@@ -1,5 +1,5 @@
 import { libraryChange, usesLibraryDB } from "../../shared/api/httpApi";
-import type { PostButton, PostOptions } from "../../shared/types/studio";
+import type { PostButtonRow, PostOptions } from "../../shared/types/studio";
 import {
   createCustomTemplate,
   deleteCustomTemplate,
@@ -22,7 +22,7 @@ export class TemplatesState {
     contentJson: Record<string, unknown>;
     previewText: string;
     options: PostOptions;
-    button: PostButton | null;
+    buttonRows: PostButtonRow[];
   }): Promise<void> {
     const tpl = usesLibraryDB() ? createCustomTemplate(input) : saveCustomTemplate(input);
     if (usesLibraryDB()) await libraryChange("template", "save", tpl.id, tpl);

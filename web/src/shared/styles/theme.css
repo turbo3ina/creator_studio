@@ -260,7 +260,7 @@ code {
     color: var(--wb-text);
   }
   /* Tinted purple buttons remain tinted instead of turning grey. */
-  :is(.lib-wrap :is(.btn-open, .btn-pri, .cat-pill.active), .cta-form .sp-btn.active):not(:disabled):hover {
+  :is(.lib-wrap :is(.btn-open, .btn-pri, .cat-pill.active), .cta-form :is(.sp-btn.active, .mode-btn.active)):not(:disabled):hover {
     background: color-mix(in srgb, var(--wb-accent) 22%, var(--wb-surface));
     color: var(--wb-accent);
   }

@@ -630,5 +630,7 @@ func (a *api) reopenPost(w http.ResponseWriter, r *http.Request) {
 		}
 		images = append(images, params{"base64": im.Base64, "mimeType": http.DetectContentType(im.Base64), "size": len(im.Base64), "spoiler": im.Spoiler})
 	}
-	writeJSON(w, 200, params{"channelId": j.Chat, "text": p.Text, "entities": p.Entities, "button": p.Button, "options": p.Options, "images": images, "mediaCount": j.Photos, "state": j.State, "due": j.Due})
+	rows := p.effectiveButtonRows()
+	flat := flattenButtonRows(rows)
+	writeJSON(w, 200, params{"channelId": j.Chat, "text": p.Text, "entities": p.Entities, "button": firstButton(flat), "buttons": flat, "buttonRows": rows, "options": p.Options, "images": images, "mediaCount": j.Photos, "state": j.State, "due": j.Due})
 }

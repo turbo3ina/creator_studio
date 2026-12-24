@@ -51,6 +51,18 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+html[data-studio-ios-viewport],
+html[data-studio-ios-viewport] body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* Prevent WebKit focus zoom without disabling user pinch-zoom. */
+html[data-studio-ios-viewport] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, [contenteditable="true"]) {
+  font-size: 16px;
+}
+
 button,
 input,
 select,

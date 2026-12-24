@@ -389,6 +389,25 @@
     }
   }
 
+  :global(html[data-studio-ios-viewport]) .studio-shell {
+    position: fixed;
+    top: var(--studio-viewport-top, 0px);
+    left: 0;
+    right: 0;
+    height: var(--studio-viewport-height, 100dvh);
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  :global(html[data-studio-ios-viewport]) .studio-workspace {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  :global(html[data-studio-ios-viewport]) .pane-editor {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
   .bottom-cta-stack {
     display: flex;
     flex-direction: column;

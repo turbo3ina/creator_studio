@@ -16,6 +16,7 @@ ai.json
 
 # Build output, logs, temporary data
 /allinone
+/app
 /out
 /studio
 /bin/
@@ -43,3 +44,8 @@ Thumbs.db
 
 /web/node_modules/
 /.studio-outbox/
+
+# Frontend generated before the Go build (keep static/*.md sources)
+/static/assets/
+/static/index.html
+/static/favicon.svg

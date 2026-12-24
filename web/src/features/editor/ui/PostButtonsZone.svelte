@@ -978,6 +978,10 @@
     scrollbar-width: thin;
   }
 
+  :global(html[data-studio-ios-viewport]) .rows-list {
+    max-height: min(240px, calc(var(--studio-viewport-height, 100dvh) * 0.34));
+  }
+
   .rows-list.is-muted {
     opacity: 0.62;
   }

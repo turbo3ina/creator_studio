@@ -28,21 +28,19 @@ jobs:
           cache: false
       - uses: actions/setup-node@v6
         with:
-          node-version: 24
+          node-version-file: .node-version
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Frontend tests and build
         working-directory: web
         run: |
-          npm ci
+          npm ci --include=dev
           npm test
           npm run typecheck
           rm -rf ../static/assets
           npm run build
-      - name: Check committed frontend bundle
-        run: |
-          git diff --exit-code -- static
-          test -z "$(git status --porcelain -- static)"
+      - name: Check generated frontend is not tracked
+        run: test -z "$(git ls-files -- static/assets static/index.html static/favicon.svg)"
       - run: go vet ./...
       - run: go test -race ./...
         env:

@@ -2,6 +2,9 @@
   import type { Snippet } from "svelte";
   import { Drawer } from "vaul-svelte";
   import X from "@lucide/svelte/icons/x";
+  import { usesIOSViewport } from "../wb-chat/iosViewport";
+
+  const iosViewport = usesIOSViewport();
 
   let {
     open = $bindable(false),
@@ -38,6 +41,8 @@
   handleOnly={false}
   closeThreshold={0.16}
   scrollLockTimeout={150}
+  repositionInputs={!iosViewport}
+  noBodyStyles={iosViewport}
 >
   <Drawer.Portal>
     <Drawer.Overlay class={["bs-overlay", polished && "polished-overlay"]} />
@@ -100,6 +105,11 @@
     flex-direction: column;
     outline: none;
     padding-bottom: var(--chat-safe-area-inset-bottom, 0px);
+  }
+
+  :global(html[data-studio-ios-viewport] .bs-content) {
+    bottom: var(--studio-viewport-bottom, 0px);
+    max-height: min(86dvh, calc(var(--studio-viewport-height, 100dvh) - 12px));
   }
 
   :global(.bs-content input),
@@ -177,6 +187,7 @@
   }
 
   .bs-body {
+    min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 14px 16px 16px;

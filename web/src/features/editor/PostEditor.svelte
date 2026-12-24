@@ -458,6 +458,11 @@
     transition: opacity 0.18s ease;
   }
 
+  :global(html[data-studio-ios-viewport]) .editor-stack,
+  :global(html[data-studio-ios-viewport]) .editor-card {
+    min-height: min-content;
+  }
+
   .editor-card.dimmed-for-dnd {
     opacity: 0.48;
     pointer-events: none;

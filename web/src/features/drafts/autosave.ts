@@ -1,6 +1,7 @@
 import type {
   PostButton,
   PostOptions,
+  PublicationAttempt,
   WbMessageEntity,
 } from "../../shared/types/studio";
 
@@ -18,6 +19,7 @@ export interface AutosaveSnapshot {
   options: PostOptions;
   button: PostButton | null;
   savedAt: number;
+  publicationAttempt?: PublicationAttempt | null;
 }
 
 export function loadAutosaveSnapshot(): AutosaveSnapshot | null {
@@ -26,7 +28,7 @@ export function loadAutosaveSnapshot(): AutosaveSnapshot | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as AutosaveSnapshot;
     if (!parsed || typeof parsed.savedAt !== "number") return null;
-    if (!parsed.text?.trim() && !parsed.button) return null;
+    if (!parsed.text?.trim() && !parsed.button && !parsed.publicationAttempt?.mediaCount) return null;
     return parsed;
   } catch {
     return null;

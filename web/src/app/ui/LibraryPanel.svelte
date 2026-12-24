@@ -10,25 +10,32 @@
     message?: number;
     reason?: string;
     finished?: number;
+    mediaExpired?: boolean;
   };
   let jobs = $state<Job[]>([]);
   let error = $state("");
   let waiting = $state(true);
   let cancelingKey = $state<string | null>(null);
   let version = 0;
-  async function refresh() {
+  let activeRefresh: Promise<void> | null = null;
+  function refresh(): Promise<void> {
+    if (activeRefresh) return activeRefresh;
     const token = ++version;
-    try {
-      const data = await postGoJson<{ items: Job[] }>("/api/scheduled", {});
-      if (token === version) {
-        jobs = data.items;
-        error = "";
+    const run = async () => {
+      try {
+        const data = await postGoJson<{ items: Job[] }>("/api/scheduled", {});
+        if (token === version) {
+          jobs = data.items;
+          error = "";
+        }
+      } catch (e) {
+        if (token === version) error = String(e);
+      } finally {
+        if (token === version) waiting = false;
       }
-    } catch (e) {
-      if (token === version) error = String(e);
-    } finally {
-      if (token === version) waiting = false;
-    }
+    };
+    activeRefresh = run().finally(() => { activeRefresh = null; });
+    return activeRefresh;
   }
   async function cancel(job: Job) {
     if (cancelingKey) return;
@@ -37,6 +44,7 @@
       if (await onCancelScheduled(job.key)) {
         version++;
         jobs = jobs.filter(j => j.key !== job.key);
+        if (activeRefresh) await activeRefresh;
         await refresh();
       }
     } catch (e) {
@@ -46,7 +54,8 @@
   }
   $effect(() => {
     if (section !== "scheduled" && section !== "history") return;
-    void refresh();
+    if (activeRefresh) void activeRefresh.then(() => refresh());
+    else void refresh();
     const timer = setInterval(() => {
       if (!document.hidden) void refresh();
     }, 15000);
@@ -119,6 +128,7 @@
     return new Date(ts).toLocaleString("ru-RU", {
       day: "2-digit",
       month: "2-digit",
+      ...(new Date(ts).getFullYear() === new Date().getFullYear() ? {} : {year:"numeric" as const}),
       hour: "2-digit",
       minute: "2-digit",
     });
@@ -184,7 +194,7 @@
           </div>
           <div class="card-text">
             {j.text}
-            {j.photos ? " · Фото " + j.photos : ""}
+            {j.photos ? (j.mediaExpired ? " · Вложения недоступны" : " · Фото " + j.photos) : ""}
           </div>
           <button type="button" class="btn-open" disabled={openingSavedPost || !!cancelingKey || j.state === "sending"} onclick={() => onOpenScheduled(j)}>Открыть</button>
           {#if j.state === "pending"}<button
@@ -194,6 +204,7 @@
               onclick={() => cancel(j)}>{cancelingKey === j.key ? "Отменяем…" : "Отменить публикацию"}</button
             >
           {:else if j.state === "sending"}Отправляем…
+          {:else if j.state === "uncertain"}<span role="alert">{j.reason || "Отправка не подтверждена. Проверьте чат."}</span>
           {:else}<span role="alert">Не отправлено · {j.reason}</span>{/if}
         </article>
       {:else}<div class="empty">
@@ -262,7 +273,7 @@
               j.finished || j.due,
             )}
           </div>
-          <div class="card-text">{j.text || "Фото"} · По расписанию</div>
+          <div class="card-text">{j.text || "Фото"} · По расписанию{j.mediaExpired ? " · Вложения недоступны" : ""}</div>
           <button type="button" class="btn-open" disabled={openingSavedPost} onclick={() => onOpenScheduled(j)}>Открыть</button>
         </article>
       {/each}

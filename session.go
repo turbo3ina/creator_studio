@@ -27,6 +27,7 @@ type webRequest struct {
 	Launch           string `json:"launch"`
 	Text             string `json:"text"`
 	ConnectType      string `json:"connectType"`
+	ConnectRequestID int    `json:"requestId"`
 	OnboardingStatus string `json:"status"`
 	OnboardingStep   string `json:"step"`
 }
@@ -140,21 +141,26 @@ func (a *api) chats(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 	defer cancel()
+	recoveryPartial := false
 	// If the bot was added while the service was offline, a launch from
 	// that group provides a trusted discovery hint. Confirm current access first.
 	if data.Chat != nil && (data.Chat.Type == "supergroup" || data.Chat.Type == "group") &&
 		data.Chat.ID != 0 && !a.store.activeGroup(data.Chat.ID) {
 		id := data.Chat.ID
-		if allowed, err := a.bot.mayPublish(ctx, id, data.User.ID, false); err == nil && allowed {
+		if allowed, err := a.bot.mayPublish(ctx, id, data.User.ID, false); err != nil {
+			recoveryPartial = transientChatError(err)
+		} else if allowed {
 			if err := a.store.applyChat(ctx, wbChat{ID: id, Type: "supergroup"}, true); err != nil {
+				recoveryPartial = true
 				slog.Warn("Не удалось сохранить группу из мини-приложения")
 			}
 		}
 	}
 	chats, partial := a.publishTargets(ctx, data.User.ID)
-	writeJSON(w, http.StatusOK, params{"chats": chats, "partial": partial})
+	writeJSON(w, http.StatusOK, params{"chats": chats, "partial": partial || recoveryPartial})
 }
 
 // writeJSON answers one JSON document.

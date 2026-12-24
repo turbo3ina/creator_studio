@@ -60,25 +60,25 @@ func TestPostgresChannelRestart(t *testing.T) {
 		t.Fatal("failed write changed local state")
 	}
 	other := open(botID + 1)
-	if len(other.channelIDs()) != 0 || len(other.chatIDs("supergroup")) != 0 {
+	if len(other.chatIDs("channel")) != 0 || len(other.chatIDs("supergroup")) != 0 {
 		t.Fatal("unexpected chat for other bot")
 	}
 	s = open(botID)
-	if len(s.channelIDs()) != 1 || !s.activeChannel(-700) || !s.activeGroup(-701) {
+	if len(s.chatIDs("channel")) != 1 || !s.activeChannel(-700) || !s.activeGroup(-701) {
 		t.Fatal("missing persisted channel or group")
 	}
 	a := api{store: s, bot: b}
-	svc.ScriptOK("getChatMember", params{"user": params{"id": 42}, "status": "member"})
-	svc.ScriptError("getChat", 400, "not in group")
+	svc.ScriptOK("getChatMember:-700", params{"user": params{"id": 42}, "status": "member"})
+	svc.ScriptError("getChat:-701", 400, "not in group")
 	if list, _ := a.publishTargets(ctx, 42); len(list) != 0 {
 		t.Fatal("restored ID bypassed permission check")
 	}
-	svc.ScriptOK("getChatMember", params{"user": params{"id": 42}, "status": "creator"})
-	svc.ScriptOK("getChatMember", params{"user": params{"id": botID, "is_bot": true}, "status": "administrator", "can_post_messages": true})
-	svc.ScriptOK("getChat", params{"id": -700, "type": "channel", "title": "New title"})
-	svc.ScriptOK("getChat", params{"id": -701, "type": "supergroup", "title": "Restored group", "permissions": params{"can_send_messages": true}})
-	svc.ScriptOK("getChatMember", params{"user": params{"id": 42}, "status": "member"})
-	svc.ScriptOK("getChatMember", params{"user": params{"id": botID, "is_bot": true}, "status": "member"})
+	svc.ScriptOK("getChatMember:-700", params{"user": params{"id": 42}, "status": "creator"})
+	svc.ScriptOK("getChatMember:-700", params{"user": params{"id": botID, "is_bot": true}, "status": "administrator", "can_post_messages": true})
+	svc.ScriptOK("getChat:-700", params{"id": -700, "type": "channel", "title": "New title"})
+	svc.ScriptOK("getChat:-701", params{"id": -701, "type": "supergroup", "title": "Restored group", "permissions": params{"can_send_messages": true}})
+	svc.ScriptOK("getChatMember:-701", params{"user": params{"id": 42}, "status": "member"})
+	svc.ScriptOK("getChatMember:-701", params{"user": params{"id": botID, "is_bot": true}, "status": "member"})
 	if list, partial := a.publishTargets(ctx, 42); partial || len(list) != 2 ||
 		list[0].ID != -700 || list[0].Title != "New title" ||
 		list[1].ID != -701 || list[1].Title != "Restored group" {

@@ -159,10 +159,20 @@ func checkQueue(t *testing.T, dsn string) {
 	}
 
 	reopen()
-	if len(a.queue.jobs) != 0 {
+	if a.queue.jobs[key].State != "cancelled" {
 		t.Fatal("cancel failed")
 	}
+	// A retry with the cancelled key must not resurrect the post.
+	scriptLaunch(s, 42, "Автор", false, "")
+	allowChat(s, a.store)
+	raw, _ := json.Marshal(data)
+	if c, _ := postJSON(t, srv.URL+"/api/posts", string(raw)); c != 503 {
+		t.Fatal("cancelled key retried", c)
+	}
+	reopenPost(42, key, 404)
+	key = strings.Repeat("e", 32)
 	submit(key)
+	submit(key) // an accepted schedule is idempotent before its due time
 	reopen()
 	allowChat(s, a.store)
 	s.ScriptOK("sendMessage", params{"message_id": 500})
@@ -178,7 +188,24 @@ func checkQueue(t *testing.T, dsn string) {
 	// Media history is available only to its owner and never enters scheduled jobs.
 	archiveKey := strings.Repeat("c", 32)
 	image := []byte("\x89PNG\r\n\x1a\n")
-	a.queue.archiveHistory(ctx, 42, false, publication{ChatID: -500, Text: "Archive", RequestKey: archiveKey, Images: []photo{{Base64: image, Spoiler: true}}}, 501)
+	archived := publication{ChatID: -500, Text: "Archive", RequestKey: archiveKey, Images: []photo{{Base64: image, Spoiler: true}}}
+	if id, err := a.queue.beginImmediate(ctx, 42, false, archived); id != 0 || err != nil {
+		t.Fatal(id, err)
+	}
+	if err := a.queue.finishImmediate(ctx, archiveKey, 501, nil); err != nil {
+		t.Fatal(err)
+	}
+	if id, err := a.queue.beginImmediate(ctx, 42, false, archived); id != 501 || err != nil {
+		t.Fatal("lost response retry", id, err)
+	}
+	if _, err := a.queue.beginImmediate(ctx, 55, false, archived); err == nil {
+		t.Fatal("other user reused key")
+	}
+	altered := archived
+	altered.Text = "Different"
+	if _, err := a.queue.beginImmediate(ctx, 42, false, altered); err == nil {
+		t.Fatal("different payload reused key")
+	}
 	reopen()
 	if body := reopenPost(42, archiveKey, 200); !strings.Contains(body, "image/png") || !strings.Contains(body, "iVBORw0KGgo=") || !strings.Contains(body, "spoiler") {
 		t.Fatal(body)
@@ -199,7 +226,20 @@ func checkQueue(t *testing.T, dsn string) {
 		t.Fatal(body)
 	}
 	a.sendDue(ctx, now.Add(31*24*time.Hour))
-	reopenPost(42, archiveKey, 404)
+	reopen()
+	if body := reopenPost(42, archiveKey, 200); !strings.Contains(body, "Archive") || !strings.Contains(body, "\"mediaCount\":1") || strings.Contains(body, "iVBORw0KGgo=") {
+		t.Fatal("expired archive", body)
+	}
+	if body := reopenPost(42, key, 200); !strings.Contains(body, "sent") || !strings.Contains(body, "Читать") || !strings.Contains(body, "bold") {
+		t.Fatal("scheduled history lost", body)
+	}
+	if body := reopenPost(42, legacyKey, 200); !strings.Contains(body, "Legacy") {
+		t.Fatal(body)
+	}
+	// Check the actual persisted media bytes, not just the response filtering.
+	if p, err := a.queue.load(ctx, archiveKey); err != nil || len(p.Images) != 0 {
+		t.Fatal("archive attachments still persisted", err)
+	}
 	key = strings.Repeat("b", 32)
 	submit(key)
 	s.ScriptOK("getChat", params{"id": -500, "type": "supergroup"})

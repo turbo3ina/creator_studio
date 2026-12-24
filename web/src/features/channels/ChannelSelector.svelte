@@ -11,6 +11,7 @@
     selectedChannelId = null,
     loading = false,
     authError = "",
+    partial = false,
     hasBridge = false,
     draftsCount = 0,
     libraryOpen = false,
@@ -26,6 +27,7 @@
     selectedChannelId: number | null;
     loading: boolean;
     authError: string;
+    partial?: boolean;
     hasBridge: boolean;
     draftsCount: number;
     libraryOpen: boolean;
@@ -61,12 +63,12 @@
         {selected ? getInitials(selected.title) : authError ? "!" : "WB"}
       </div>
       <span class="title">
-        {#if loading}
-          Загрузка…
-        {:else if authError}
-          Ошибка загрузки
-        {:else if selected}
+        {#if selected}
           {selected.title}
+        {:else if authError && !channels.length}
+          Ошибка загрузки
+        {:else if loading && !channels.length}
+          Загрузка…
         {:else if hasBridge}
           Выбрать канал
         {:else}
@@ -109,6 +111,8 @@
   {channels}
   {selectedChannelId}
   {loading}
+  {partial}
+  {authError}
   onPick={handlePick}
   {onRefresh}
   {onConnected}

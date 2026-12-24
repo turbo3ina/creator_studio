@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -32,13 +33,18 @@ func fakeChat(t *testing.T) (*testService, *botClient) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.calls[method] = append(s.calls[method], p)
-		q := s.replies[method]
+		key := fmt.Sprintf("%s:%v", method, p["chat_id"])
+		q := s.replies[key]
+		if len(q) == 0 {
+			key = method
+			q = s.replies[key]
+		}
 		if len(q) == 0 {
 			t.Errorf("unexpected %s", method)
 			w.WriteHeader(400)
 			return
 		}
-		s.replies[method] = q[1:]
+		s.replies[key] = q[1:]
 		if code, ok := q[0]["error_code"].(int); ok {
 			w.WriteHeader(code)
 		}

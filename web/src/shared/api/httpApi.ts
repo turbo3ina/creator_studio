@@ -1,6 +1,7 @@
 import { deletedDefaultsStorageKey, readDeletedDefaultTemplateIds, isDefaultTemplate } from "../../features/templates/templatesStore";
 import { NEW_ONBOARDING, parseOnboarding, reconcileOnboarding, terminal, type OnboardingState } from "../../features/onboarding/state";
 import { getChatPage } from "../wb-chat/chatPage";
+import { withRequestDeadline } from "./requestDeadline";
 import type {
   BootstrapResponse,
   PublishedPost,
@@ -71,10 +72,33 @@ export async function postGoJson<T>(
   keepalive = false,
   signal?: AbortSignal,
 ): Promise<T> {
+  // AI requests already have a caller-owned deadline and cancellation.
+  if (signal) return requestGoJson<T>(path, payload, keepalive, signal);
+  const isPublish = path === "/api/posts";
+  const timeoutMs = isPublish ? 150_000 : path === "/api/reopen" ? 90_000 : 45_000;
+  return withRequestDeadline(
+    activeSignal => requestGoJson<T>(path, payload, keepalive, activeSignal),
+    new AbortController(), timeoutMs,
+    isPublish
+      ? "Нет подтверждения публикации. Проверьте чат или отложенные перед повторной отправкой."
+      : "Сервер не ответил вовремя. Попробуйте ещё раз.",
+    "Запрос отменён.",
+  );
+}
+
+async function requestGoJson<T>(
+  path: string,
+  payload: Record<string, unknown>,
+  keepalive: boolean,
+  signal: AbortSignal,
+): Promise<T> {
   const launch = getChatPage()?.initData || "";
   const res = await fetch(path, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(path === "/api/posts" ? { "X-Studio-Launch": encodeURIComponent(launch) } : {}),
+    },
     body: JSON.stringify({ launch, ...payload }),
     keepalive,
     signal,
@@ -223,6 +247,8 @@ export async function consumeDraft(id?: string | null) {
 }
 // Refresh only publication targets, without reloading or importing the library.
 export async function fetchPublishChannels(): Promise<{ channels: StudioChannel[]; partial: boolean }> {
+  // Never keep previously authorized recipients after a failed rights refresh.
+  cachedChannels = [];
   const { chats, partial } = await postGoJson<{ chats: GoChatInfo[]; partial: boolean }>("/chats", {});
   const channels = mapGoChatsToChannels(chats);
   const titles = channels.map(c => c.title);
@@ -274,6 +300,7 @@ export const httpApi = {
       options: { ...input.options },
       button: input.button ? { ...input.button } : null,
       updatedAt: Date.now(),
+      publicationAttempt: input.publicationAttempt,
     };
     if (usesLibraryDB()) {
       await libraryChange("draft", "save", id, draft);

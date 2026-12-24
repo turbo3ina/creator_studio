@@ -80,6 +80,7 @@
     selectedChannelId={studio.channels.selectedId}
     loading={studio.channels.loading}
     authError={studio.channels.authError}
+    partial={studio.channels.partial}
     hasBridge={studio.canInteract}
     draftsCount={studio.drafts.items.length}
     libraryOpen={studio.activeTab === "library"}
@@ -248,7 +249,7 @@
       bot={studio.channels.bot}
       channels={studio.channels.items}
       loading={studio.channels.loading}
-      authError={studio.channels.authError}
+      authError={studio.channels.authError || (!studio.channels.loading && studio.channels.partial ? "Список неполный. Попробуйте открыть список получателей повторно." : "")}
       canCorrect={session.canCorrect}
       onRefresh={refreshConnectedChannels}
       onConnected={connectionComplete}

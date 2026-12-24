@@ -7,8 +7,12 @@
   const periods = [0, 24, 60];
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const initial = new Date(Math.ceil((now.getTime() + 15 * 60_000) / 60_000) * 60_000);
-  const initialDay = initial.getDate() === today.getDate() ? 0 : 1;
+  const restored = when ? new Date(when) : null;
+  const initial = restored && restored.getTime() > now.getTime()
+    ? restored
+    : new Date(Math.ceil((now.getTime() + 15 * 60_000) / 60_000) * 60_000);
+  const initialDay = Math.round((Date.UTC(initial.getFullYear(), initial.getMonth(), initial.getDate())
+    - Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) / 86_400_000);
   const pad = (value: number) => String(value).padStart(2, "0");
   const dateAt = (index: number) =>
     new Date(today.getFullYear(), today.getMonth(), today.getDate() + index);
@@ -16,7 +20,7 @@
   const fullFormatter = new Intl.DateTimeFormat("ru-RU", { dateStyle: "long", timeStyle: "short" });
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-  let dayCount = $state(366);
+  let dayCount = $state(Math.max(366, initialDay + 15));
   let indices = $state([initialDay, 2 * periods[1] + initial.getHours(), 2 * periods[2] + initial.getMinutes()]);
   let currentTime = $state(Date.now());
   const wheels: HTMLDivElement[] = [];

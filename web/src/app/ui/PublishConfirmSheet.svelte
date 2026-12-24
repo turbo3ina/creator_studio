@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { Switch } from "bits-ui";
   import BottomSheet from "../../shared/ui/BottomSheet.svelte";
   import SchedulePicker from "./SchedulePicker.svelte";
@@ -54,7 +54,7 @@
     if (scroller) scroller.scrollTop = scroller.scrollHeight;
   }
   $effect(() => {
-    if (!open) later = false;
+    later = open && untrack(() => Boolean(when));
   });
   const summaryParts = $derived.by(() => {
     const parts: string[] = [];

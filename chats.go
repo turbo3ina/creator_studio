@@ -12,18 +12,21 @@ type ChatInfo struct {
 // IDs are discovery hints scoped to the bot, not records of user permission.
 // Any current participant with the right to post can use a known group.
 type ChatStore struct {
-	db      *channelDB
-	writeMu sync.Mutex
-	mu      sync.RWMutex
-	chats   map[int64]*chatState
+	db          *channelDB
+	writeMu     sync.Mutex
+	mu          sync.RWMutex
+	chats       map[int64]*chatState
+	generation  uint64
+	connections map[int]connectReceipt
 }
 type chatState struct {
-	typ    string
-	active bool
+	typ        string
+	active     bool
+	generation uint64
 }
 
 func NewChatStore() *ChatStore {
-	return &ChatStore{chats: map[int64]*chatState{}}
+	return &ChatStore{chats: map[int64]*chatState{}, connections: map[int]connectReceipt{}}
 }
 
 func (s *ChatStore) ActivateChat(id int64, _ string, typ string) {
@@ -32,7 +35,11 @@ func (s *ChatStore) ActivateChat(id int64, _ string, typ string) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.chats[id] = &chatState{typ: typ, active: true}
+	if ch := s.chats[id]; ch != nil && ch.active && ch.typ == typ {
+		return
+	}
+	s.generation++
+	s.chats[id] = &chatState{typ: typ, active: true, generation: s.generation}
 }
 func (s *ChatStore) DeactivateChat(id int64) {
 	s.mu.Lock()
@@ -66,4 +73,3 @@ func (s *ChatStore) chatIDs(typ string) []int64 {
 	}
 	return ids
 }
-func (s *ChatStore) channelIDs() []int64 { return s.chatIDs("channel") }

@@ -67,10 +67,14 @@ export class StudioStore {
       this.channels.authError = "";
       try {
         const {channels, partial} = await fetchPublishChannels();
-        this.channels.applyChannels(channels);
-        if (partial) this.toast.show("Не все права удалось проверить. Обновите список.");
+        this.channels.applyChannels(channels, partial);
+        if (this.pendingRestoredChannelId !== null) {
+          this.channels.selectIfExists(this.pendingRestoredChannelId);
+          this.pendingRestoredChannelId = null;
+        }
         return channels;
       } catch (err) {
+        this.channels.refreshFailed();
         this.channels.authError = err instanceof Error ? err.message : "Ошибка загрузки";
         // Never announce successful refresh if the platform did not respond.
         this.toast.show(this.channels.authError);
@@ -90,7 +94,7 @@ export class StudioStore {
       !this.ctaSheetOpen &&
       this.canInteract &&
       !this.publishing &&
-      Boolean(this.channels.selected) &&
+      Boolean(this.channels.verifiedSelected) &&
       this.composer.hasContent &&
       this.composer.withinLimit,
   );
@@ -100,7 +104,9 @@ export class StudioStore {
   );
 
   init(): void {
+    this.channels.restoreCache();
     this.pendingRestoredChannelId = this.composer.restoreFromLocal();
+    if (this.pendingRestoredChannelId !== null) this.channels.selectIfExists(this.pendingRestoredChannelId);
     void this.loadBootstrap();
   }
 
@@ -119,12 +125,8 @@ export class StudioStore {
     if (this.composer.dirty && this.composer.text.trim()) {
       this.libraryLoading = true;
       this.composer.destroy();
-      this.composer.autosaving = false;
-      void this.persistCurrentDraft()
+      void this.composer.saveNow(this.channels.selectedId, () => this.persistCurrentDraft())
         .then(() => {
-          this.composer.flushAutosave(this.channels.selectedId);
-          this.composer.dirty = false;
-          this.composer.draftSavedText = "Сохранено";
           if (usesLibraryDB()) return this.refreshLibrary();
         })
         .catch(() => this.toast.show("Не удалось сохранить черновик"))
@@ -146,8 +148,9 @@ export class StudioStore {
   }
 
   selectChannel(id: number): void {
+    this.pendingRestoredChannelId = null;
+    if (this.channels.selectedId === id) return;
     this.channels.select(id);
-    this.composer.pendingRequestKey = "";
     if (this.composer.hasContent || this.composer.button) {
       this.markDirty();
       this.composer.flushAutosave(id);
@@ -166,12 +169,13 @@ export class StudioStore {
     this.composer.activeDraftId = id;
     await this.drafts.save({
       id,
-      channelId: this.channels.selectedId,
+      channelId: this.channels.selectedId ?? this.composer.publicationAttempt?.channelId ?? null,
       contentJson: this.composer.contentJson,
       text: this.composer.text,
       entities: this.composer.entities,
       options: this.composer.options,
       button: this.composer.button,
+      publicationAttempt: this.composer.publicationAttempt,
     });
 
   }
@@ -199,7 +203,7 @@ export class StudioStore {
       const data = await httpApi.bootstrap();
       this.channels.applyBootstrap(data);
       if (data.partial)
-        this.toast.show("Не все права удалось проверить. Обновите список.");
+        this.toast.show("Список неполный. Откройте выбор канала повторно.");
       if (this.pendingRestoredChannelId !== null) {
         this.channels.selectIfExists(this.pendingRestoredChannelId);
         this.pendingRestoredChannelId = null;
@@ -207,6 +211,7 @@ export class StudioStore {
       this.drafts.setInitial(data.drafts, data.posts);
       this.templates.setInitial(data.templates);
     } catch (err) {
+      this.channels.refreshFailed();
       this.channels.authError =
         err instanceof Error ? err.message : "Ошибка загрузки";
       this.toast.show(this.channels.authError);
@@ -256,6 +261,7 @@ export class StudioStore {
       },
       button: draft.button,
       clearImages: true,
+      publicationAttempt: draft.publicationAttempt,
     });
     await tick();
     this.composer.flushAutosave(this.channels.selectedId);
@@ -306,6 +312,10 @@ export class StudioStore {
       if (saved.state === "sending") {
         this.toast.show("Публикация сейчас отправляется"); return;
       }
+      if (saved.state === "uncertain" && !(await this.dialog.confirm(
+        "Исходная публикация могла быть доставлена. Проверьте чат перед повторной отправкой.",
+        {title:"Открыть копию?",confirmLabel:"Открыть"},
+      ))) return;
       if (saved.state === "pending" && !(await this.dialog.confirm(
         "Исходный пост останется в расписании. Если хотите заменить его, отмените исходную публикацию отдельно.",
         {title:"Открыть копию?",confirmLabel:"Открыть"},
@@ -448,9 +458,10 @@ export class StudioStore {
   }
 
   async requestPublish(): Promise<void> {
-    const ch = this.channels.selected;
+    const ch = this.channels.verifiedSelected;
     if (
       !ch ||
+      this.channels.loading ||
       this.publishing ||
       this.onboardingOpen ||
       this.channelPickerOpen ||
@@ -475,42 +486,81 @@ export class StudioStore {
       await this.dialog.alert("Общий размер фото превышает 50 МиБ.");
       return;
     }
-    this.when = "";
+    const prior = this.composer.publicationAttempt;
+    if (prior && prior.mediaCount !== this.composer.images.length) {
+      await this.dialog.alert("Фото предыдущей попытки не сохранены. Проверьте чат или расписание перед редактированием и повторной публикацией.");
+      return;
+    }
+    if (prior?.due && prior.due <= Date.now()) {
+      await this.dialog.alert("Время предыдущей попытки уже прошло. Проверьте раздел «Отложенные» и чат перед новой публикацией.");
+      return;
+    }
+    const date = prior?.due ? new Date(prior.due) : null;
+    this.when = date ? new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : "";
     this.publishSheetOpen = true;
   }
 
+  private finishPublication(key: string, draftId: string | null): boolean {
+    if (this.composer.publicationAttempt?.key === key) {
+      this.composer.reset();
+      this.adaptation.clear();
+      return true;
+    }
+    // A confirmed send consumes its old draft, not edits made while waiting.
+    if (draftId && this.composer.activeDraftId === draftId) {
+      this.composer.activeDraftId = null;
+      this.markDirty();
+      this.composer.flushAutosave(this.channels.selectedId);
+    }
+    return false;
+  }
+
   async confirmPublish(): Promise<void> {
-    const ch = this.channels.selected;
+    const ch = this.channels.verifiedSelected;
     if (
       !ch ||
+      this.channels.loading ||
       this.publishing ||
       this.activeTab === "library"
     )
       return;
     if (!this.composer.hasContent || !this.composer.withinLimit) return;
 
+    const due = this.when ? new Date(this.when).getTime() : 0;
+    if (this.when && (!Number.isFinite(due) || due <= Date.now())) {
+      await this.dialog.alert("Выберите время в будущем.");
+      return;
+    }
+    if (this.composer.publicationAttempt && this.composer.publicationAttempt.mediaCount !== this.composer.images.length) {
+      await this.dialog.alert("Фото предыдущей попытки не сохранены. Сначала проверьте чат или расписание.");
+      return;
+    }
     // Stop a pending debounce from recreating the draft during upload.
     this.composer.destroy();
     this.composer.autosaving = false;
-    this.composer.flushAutosave(ch.id);
     this.publishing = true;
-    const reqKey = this.composer.ensureRequestKey();
+    const reqKey = this.composer.ensureRequestKey(ch.id, due);
+    this.composer.flushAutosave(ch.id);
 
     try {
       const input = {
         channelId: ch.id,
         text: this.composer.text,
-        entities: this.composer.entities,
-        options: this.composer.options,
-        button: this.composer.images.length <= 1 ? this.composer.button : null,
-        images: this.composer.images,
+        entities: this.composer.entities.map(entity => ({ ...entity })),
+        options: { ...this.composer.options },
+        button: this.composer.images.length <= 1 && this.composer.button ? { ...this.composer.button } : null,
+        images: this.composer.images.map(image => ({ ...image })),
         draftId: this.composer.activeDraftId,
         requestKey: reqKey,
       };
-      if (this.when) {
-        const due = new Date(this.when).getTime();
-        if (!Number.isFinite(due) || due <= Date.now())
-          throw new Error("Выберите время в будущем.");
+      // Persist the attempted identity before network delivery, including when
+      // the user later opens the draft from another device.
+      if (this.canInteract && this.composer.text.trim()) {
+        await this.composer.saveNow(ch.id, () => this.persistCurrentDraft());
+        if (this.composer.publicationAttempt?.key !== reqKey) return;
+        input.draftId = this.composer.activeDraftId;
+      }
+      if (due) {
         const ack = await postGoJson<{ scheduled: boolean }>("/api/posts", {
           ...postPayload(input),
           due,
@@ -524,18 +574,15 @@ export class StudioStore {
             (d) => d.id !== input.draftId,
           );
         }
-        this.composer.reset();
-        this.adaptation.clear();
-        this.openLibrary("scheduled");
+        if (this.finishPublication(reqKey, input.draftId)) this.openLibrary("scheduled");
         this.toast.show("Публикация запланирована");
         return;
       }
       const res = await httpApi.publishPost(input);
 
       this.publishSheetOpen = false;
-      this.drafts.recordPublished(res.post, this.composer.activeDraftId);
-      this.composer.reset();
-      this.adaptation.clear();
+      this.drafts.recordPublished(res.post, input.draftId);
+      this.finishPublication(reqKey, input.draftId);
 
       safeCall((cp) => cp.HapticFeedback.notificationOccurred("success"));
       this.toast.show("Пост опубликован");
@@ -546,7 +593,8 @@ export class StudioStore {
         err instanceof Error ? err.message : "Не удалось опубликовать пост",
         "Ошибка публикации",
       );
-      this.markDirty();
+      // A lost response is not an edit: retain the same publication identity.
+      this.composer.flushAutosave(this.channels.selectedId);
       await this.loadBootstrap();
     } finally {
       this.publishing = false;

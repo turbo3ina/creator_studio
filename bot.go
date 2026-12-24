@@ -68,15 +68,9 @@ func (b *botClient) handle(ctx context.Context, s *ChatStore, studioURL string, 
 			return s.applyChat(ctx, m.Chat, true)
 		}
 		if m.Shared != nil && m.From != nil && !m.From.IsBot && m.From.ID != 0 &&
-			(m.Shared.RequestID == 4101 || m.Shared.RequestID == 4102) && m.Shared.ChatID != 0 {
-			// A platform-authenticated chat_shared identifies a chat, including an
-			// already connected bot. Record that hint even during a transient API outage.
-			// Listing and publishing always check current chat type and both identities.
-			typ := "supergroup"
-			if m.Shared.RequestID == 4102 {
-				typ = "channel"
-			}
-			return s.applyChat(ctx, wbChat{ID: m.Shared.ChatID, Type: typ}, true)
+			connectionKind(m.Shared.RequestID) != "" && m.Shared.ChatID != 0 {
+			// Platform-authenticated selection; listing and posting still check live permissions.
+			return s.sharedConnection(ctx, m.Shared.RequestID, m.From.ID, m.Shared.ChatID)
 		}
 		fields := strings.Fields(m.Text)
 		if len(fields) == 0 || fields[0] != "/start" {

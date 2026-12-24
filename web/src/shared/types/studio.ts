@@ -57,6 +57,13 @@ export interface AttachedImage {
   spoiler: boolean;
 }
 
+export interface PublicationAttempt {
+  key: string;
+  channelId: number;
+  due: number;
+  mediaCount: number;
+}
+
 export interface StudioDraft {
   id: string;
   userId: number;
@@ -69,6 +76,7 @@ export interface StudioDraft {
   options: PostOptions;
   button: PostButton | null;
   updatedAt: number;
+  publicationAttempt?: PublicationAttempt | null;
 }
 
 export interface PublishedPost {

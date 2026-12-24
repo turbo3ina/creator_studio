@@ -2,7 +2,7 @@
   import { onDestroy, untrack } from "svelte";
   import { onboardingSteps, stepIndex, type OnboardingStep } from "../../features/onboarding/state";
   import BottomSheet from "../../shared/ui/BottomSheet.svelte";
-  import { requestChatConnection, waitForConnectedChat, type ConnectKind } from "../../features/channels/connectChat";
+  import { requestChatConnection, waitForConnectionReceipt, alreadyConnectedMessage, type ConnectKind } from "../../features/channels/connectChat";
   import { getChatPage } from "../../shared/wb-chat/chatPage";
   import type { StudioBot, StudioChannel } from "../../shared/types/studio";
   import Check from "@lucide/svelte/icons/check";
@@ -28,21 +28,9 @@
   let manual = $state(false);
   let alive = true;
   let checking = $state(false);
-  let baseline = new Set<number>();
   const controller = new AbortController();
   onDestroy(() => { alive = false; controller.abort(); });
 
-  async function refreshUntilConnected(): Promise<boolean> {
-    if (checking) return false;
-    checking = true;
-    try {
-      if (!kind || !await waitForConnectedChat(kind, baseline, onRefresh, () => alive && step === 0)) return false;
-      baseline = new Set(connected.map(c => c.id));
-      error = "";
-      onConnected();
-      return true;
-    } finally { checking = false; }
-  }
   const connected = $derived(channels);
   const userName = $derived(bot?.username && /^[a-zA-Z0-9_]+$/.test(bot.username) ? bot.username : "");
   const botUrl = $derived(userName ? "https://chat.wb.ru/" + userName : "");
@@ -58,35 +46,49 @@
   const last = $derived(step === total - 1);
 
   async function connect(type: "channel" | "supergroup") {
-    if (connecting || checking || loading) return;
+    if (connecting || checking) return;
     kind = type;
-    baseline = new Set(connected.map(c => c.id));
     error = "";
     manual = false;
     attempted = true;
-    const bridge = getChatPage();
-    if (typeof bridge?.requestChat !== "function") {
+    if (typeof getChatPage()?.requestChat !== "function") {
       manual = true;
       return;
     }
     connecting = true;
     try {
-      const accepted = await requestChatConnection(type, controller.signal);
+      const requestId = await requestChatConnection(type, controller.signal);
       if (!alive) return;
-      if (!accepted) {
-        // Cancellation returns to the original onboarding step, without extra hints.
+      if (requestId === null) {
         attempted = false;
         kind = null;
         return;
       }
-      // The picker can return before the bot receives its membership event.
-      if (!await refreshUntilConnected() && alive) {
-        error = "Новый получатель пока не появился. Возможно, он уже подключён или ещё нет прав на публикацию.";
+      connecting = false;
+      checking = true;
+      const refresh = onRefresh().catch(() => []);
+      const receipt = await waitForConnectionReceipt(requestId, controller.signal);
+      if (!alive || step !== 0) return;
+      if (receipt && receipt.alreadyConnected) {
+        error = alreadyConnectedMessage(type);
+        attempted = false;
+        return;
       }
+      const first = await refresh;
+      if (!alive || step !== 0) return;
+      const latest = receipt && !first.some(c => c.id === receipt.chatId)
+        ? await onRefresh().catch(() => first) : first;
+      if (!alive || step !== 0) return;
+      if (receipt && latest.some(c => c.id === receipt.chatId)) onConnected();
+      else if (!receipt) void onRefresh().catch(() => {});
+      else error = "Получатель пока не появился в списке.";
+      attempted = false;
     } catch {
-      manual = true;
-      error = "Если выбор чата не открылся, подключите бота через WB Chat.";
-    } finally { connecting = false; }
+      if (alive) {
+        manual = true;
+        error = "Если выбор чата не открылся, подключите бота через WB Chat.";
+      }
+    } finally { connecting = false; checking = false; }
   }
 
   function openBot() {
@@ -102,7 +104,7 @@
 
   function refreshOnReturn() {
     if (attempted && !connecting && !loading && step === 0 && document.visibilityState === "visible") {
-      void refreshUntilConnected();
+      void onRefresh().catch(() => {});
     }
   }
   function moveStep(nextStep: number) {
@@ -130,8 +132,8 @@
         <div class="status success"><Check size={17} /> Доступно для публикации: {connected.length}</div>
       {/if}
     <div class="choice" aria-label="Тип чата">
-      <button type="button" disabled={connecting || checking || loading} onclick={() => connect("channel")}>{connecting && kind === "channel" ? "Подключаем…" : "Канал"}</button>
-      <button type="button" disabled={connecting || checking || loading} onclick={() => connect("supergroup")}>{connecting && kind === "supergroup" ? "Подключаем…" : "Группа"}</button>
+      <button type="button" disabled={connecting || checking} onclick={() => connect("channel")}>{connecting && kind === "channel" ? "Подключаем…" : "Канал"}</button>
+      <button type="button" disabled={connecting || checking} onclick={() => connect("supergroup")}>{connecting && kind === "supergroup" ? "Подключаем…" : "Группа"}</button>
     </div>
     {#if attempted && !manual && !connecting}
       <button type="button" class="secondary" onclick={() => manual = true}>Подключить вручную</button>

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -111,18 +112,70 @@ func (a *api) post(w http.ResponseWriter, r *http.Request) {
 		ChannelTitle string
 		publication
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 68<<20)
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		writeJSON(w, 400, params{"reason": "Проверьте данные поста и размер фото (до 50 МиБ)."})
-		return
-	}
-	if in.Launch == "" {
-		writeJSON(w, 401, params{})
-		return
-	}
 	ctx := r.Context()
-	user, ok := a.verifyLaunch(ctx, w, in.Launch)
-	if !ok {
+	var user *launchInfo
+	var launch string
+	var ok bool
+	// The current client authenticates before loading the large media payload.
+	// Old clients may still submit body-authenticated text-only/small posts.
+	limit := int64(maxBodyBytes)
+	if header := r.Header.Get("X-Studio-Launch"); header != "" {
+		if len(header) > 3*maxBodyBytes {
+			writeJSON(w, http.StatusUnauthorized, params{})
+			return
+		}
+		var err error
+		launch, err = url.PathUnescape(header)
+		if err != nil || launch == "" || len(launch) > maxBodyBytes {
+			writeJSON(w, http.StatusUnauthorized, params{})
+			return
+		}
+		user, ok = a.verifyLaunch(ctx, w, launch)
+		if !ok {
+			return
+		}
+		if !tryPublicationSlot(w) {
+			return
+		}
+		defer releasePublicationSlot()
+		limit = 68 << 20
+	}
+	oversized := func() {
+		reason := "Общий размер фото превышает 50 МиБ."
+		if user == nil {
+			reason = "Откройте Студию заново, чтобы отправить большой пост."
+		}
+		writeJSON(w, http.StatusRequestEntityTooLarge, params{"reason": reason})
+	}
+	if r.ContentLength > limit {
+		oversized()
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			oversized()
+		} else {
+			writeJSON(w, http.StatusBadRequest, params{"reason": "Проверьте данные поста и размер фото (до 50 МиБ)."})
+		}
+		return
+	}
+	if user == nil {
+		if in.Launch == "" {
+			writeJSON(w, http.StatusUnauthorized, params{})
+			return
+		}
+		user, ok = a.verifyLaunch(ctx, w, in.Launch)
+		if !ok {
+			return
+		}
+		if !tryPublicationSlot(w) {
+			return
+		}
+		defer releasePublicationSlot()
+	} else if in.Launch != "" && in.Launch != launch {
+		writeJSON(w, http.StatusUnauthorized, params{})
 		return
 	}
 	if reason := in.validate(); reason != "" {
@@ -147,18 +200,39 @@ func (a *api) post(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, params{"scheduled": true})
 		return
 	}
-	id, err := a.bot.deliver(ctx, &in.publication)
-	if err != nil {
-		writeJSON(w, 502, params{"reason": err.Error()})
-		return
+	var id int64
+	var err error
+	if a.queue != nil {
+		id, err = a.queue.beginImmediate(ctx, uid, ch, in.publication)
+		if err != nil {
+			writeJSON(w, http.StatusConflict, params{"reason": "Не удалось подтвердить предыдущую отправку. Проверьте чат перед повторной публикацией."})
+			return
+		}
+	}
+	if id == 0 {
+		id, err = a.bot.deliver(ctx, &in.publication)
+		if a.queue != nil {
+			finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			finishErr := a.queue.finishImmediate(finishCtx, in.RequestKey, id, err)
+			cancel()
+			if finishErr != nil {
+				slog.Warn("Не удалось сохранить результат немедленной публикации")
+				// A confirmed WB receipt is success, even if storing it failed.
+				// The durable claim still forbids retrying the same key.
+				if id == 0 || err != nil {
+					writeJSON(w, http.StatusServiceUnavailable, params{"reason": "Не удалось сохранить результат отправки. Проверьте чат перед повторной публикацией."})
+					return
+				}
+			}
+		}
+		if err != nil {
+			outcome := deliveryOutcome(job{}, id, err, "history")
+			writeJSON(w, http.StatusBadGateway, params{"reason": outcome.Reason})
+			return
+		}
 	}
 	a.recordHistory(ctx, uid, user.User.FirstName, in.publication, id, in.ChannelTitle)
-	if a.queue != nil && len(in.Images) > 0 {
-		archiveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
-		a.queue.archiveHistory(archiveCtx, uid, ch, in.publication, id)
-	}
-	writeJSON(w, 200, params{"messageId": id})
+	writeJSON(w, http.StatusOK, params{"messageId": id})
 }
 
 func (a *api) checkPost(ctx context.Context, uid, id int64, ch bool) error {

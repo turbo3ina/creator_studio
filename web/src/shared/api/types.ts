@@ -2,6 +2,7 @@ import type {
   AttachedImage,
   PostButton,
   PostOptions,
+  PublicationAttempt,
   WbMessageEntity,
 } from "../types/studio";
 
@@ -13,6 +14,7 @@ export interface SaveDraftInput {
   entities: WbMessageEntity[];
   options: PostOptions;
   button: PostButton | null;
+  publicationAttempt?: PublicationAttempt | null;
 }
 
 export interface PublishPostInput {

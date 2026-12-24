@@ -17,7 +17,7 @@
     analyzeAndAdaptPaste,
     type AdaptedPasteResult,
   } from "./pasteAdapter";
-  import { extractClipboardImages, readImageFiles } from "./imageFiles";
+  import { extractClipboardImages, readImageFiles, MAX_POST_IMAGES, MAX_IMAGE_BYTES } from "./imageFiles";
   import EditorToolbar from "./ui/EditorToolbar.svelte";
   import LinkPopover from "./ui/LinkPopover.svelte";
   import MediaAttachments from "./ui/MediaAttachments.svelte";
@@ -77,19 +77,32 @@
   let showLinkPopover = $state(false);
   let linkUrlInput = $state("");
 
+  let readingImages = false;
+  let editorDestroyed = false;
+
   async function addImageFiles(fileList: FileList | File[]) {
-    const added = await readImageFiles(fileList, images.length, onToast);
-    if (added.length === 0) return;
-    if (
-      [...images, ...added].reduce((sum, img) => sum + img.size, 0) >
-      50 * 1024 * 1024
-    ) {
-      onToast("Общий размер фото превышает 50 МиБ");
+    if (readingImages) {
+      onToast("Дождитесь прикрепления фотографий");
       return;
     }
-    images = [...images, ...added];
-    onDirty();
-    onToast(`Прикреплено файлов: ${added.length}`);
+    readingImages = true;
+    const version = externalDocVersion;
+    try {
+      const added = await readImageFiles(fileList, images, onToast);
+      if (editorDestroyed || version !== externalDocVersion || added.length === 0) return;
+      const next = [...images, ...added];
+      if (next.length > MAX_POST_IMAGES || next.reduce((sum, img) => sum + img.size, 0) > MAX_IMAGE_BYTES) {
+        onToast("Общий лимит: 10 фото и 50 МиБ");
+        return;
+      }
+      images = next;
+      onDirty();
+      onToast(`Прикреплено файлов: ${added.length}`);
+    } catch {
+      if (!editorDestroyed && version === externalDocVersion) onToast("Ошибка чтения файла");
+    } finally {
+      readingImages = false;
+    }
   }
 
   // Mount TipTap editor once container exists
@@ -208,6 +221,7 @@
   });
 
   onDestroy(() => {
+    editorDestroyed = true;
     editor?.destroy();
   });
 

@@ -3,6 +3,7 @@ import type {
   AttachedImage,
   PostButton,
   PostOptions,
+  PublicationAttempt,
   WbMessageEntity,
 } from "../../shared/types/studio";
 import {
@@ -36,12 +37,13 @@ export class ComposerStore {
 
   dirty = $state(false);
   autosaving = $state(false);
-  pendingRequestKey = $state("");
+  publicationAttempt = $state<PublicationAttempt | null>(null);
   draftSavedText = $state("");
 
   externalDocVersion = $state(0);
   externalDoc = $state<Record<string, unknown> | string | null>(null);
 
+  private revision = 0;
   private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly hasContent = $derived(
@@ -63,14 +65,18 @@ export class ComposerStore {
       disable_web_page_preview: Boolean(snap.options?.disable_web_page_preview),
     };
     this.button = snap.button ? { ...snap.button } : null;
+    this.text = snap.text;
+    this.entities = snap.entities || [];
+    this.contentJson = snap.contentJson;
     this.pushDoc(snap.contentJson || snap.text);
     this.dirty = false;
-    this.pendingRequestKey = randomHex32();
+    this.publicationAttempt = snap.publicationAttempt || null;
     this.draftSavedText = "Сохранено";
     return snap.channelId ?? null;
   }
 
   destroy(): void {
+    this.revision++;
     if (this.autosaveTimer) {
       clearTimeout(this.autosaveTimer);
       this.autosaveTimer = null;
@@ -87,36 +93,39 @@ export class ComposerStore {
     this.externalDocVersion++;
   }
 
-  ensureRequestKey(): string {
-    if (!this.pendingRequestKey) {
-      this.pendingRequestKey = randomHex32();
+  ensureRequestKey(channelId: number, due: number): string {
+    const prior = this.publicationAttempt;
+    if (!prior || prior.channelId !== channelId || prior.due !== due) {
+      this.publicationAttempt = { key: randomHex32(), channelId, due, mediaCount: this.images.length };
     }
-    return this.pendingRequestKey;
+    return this.publicationAttempt!.key;
   }
 
   markDirty(
     channelId: number | null,
     onRemoteSave?: () => Promise<void>,
   ): void {
+    this.revision++;
     this.dirty = true;
-    this.pendingRequestKey = randomHex32();
+    this.publicationAttempt = null;
     this.scheduleAutosave(channelId, onRemoteSave);
   }
 
   flushAutosave(channelId: number | null): void {
-    if (!this.text.trim() && !this.button) {
+    if (!this.text.trim() && !this.button && !this.publicationAttempt?.mediaCount) {
       clearAutosaveSnapshot();
       return;
     }
     writeAutosaveSnapshot({
       draftId: this.activeDraftId,
-      channelId,
+      channelId: channelId ?? this.publicationAttempt?.channelId ?? null,
       text: this.text,
       entities: this.entities,
       contentJson: this.contentJson,
       options: { ...this.options },
       button: this.button ? { ...this.button } : null,
       savedAt: Date.now(),
+      publicationAttempt: this.publicationAttempt,
     });
   }
 
@@ -133,22 +142,37 @@ export class ComposerStore {
       return;
     }
     this.autosaving = true;
-    this.autosaveTimer = setTimeout(async () => {
-      this.flushAutosave(channelId);
-      if (onRemoteSave && this.text.trim()) {
-        try {
-          await onRemoteSave();
-          this.flushAutosave(channelId);
-        } catch {
-          this.autosaving = false;
-          this.draftSavedText = "Не сохранено";
-          return;
-        }
-      }
-      this.dirty = false;
-      this.autosaving = false;
-      this.draftSavedText = "Сохранено";
+    this.autosaveTimer = setTimeout(() => {
+      this.autosaveTimer = null;
+      void this.saveNow(channelId, onRemoteSave).catch(() => {});
     }, 550);
+  }
+
+  async saveNow(channelId: number | null, onRemoteSave?: () => Promise<void>): Promise<void> {
+    const revision = this.revision;
+    this.autosaving = true;
+    this.flushAutosave(channelId);
+    // The save callback assigns a draft ID synchronously before its first await.
+    let draftId = this.activeDraftId;
+    try {
+      const pending = onRemoteSave && this.text.trim() ? onRemoteSave() : undefined;
+      if (draftId !== this.activeDraftId) {
+        draftId = this.activeDraftId;
+        this.flushAutosave(channelId);
+      }
+      await pending;
+      if (revision !== this.revision || draftId !== this.activeDraftId) return;
+      this.flushAutosave(channelId);
+      this.dirty = false;
+      this.draftSavedText = "Сохранено";
+    } catch (err) {
+      if (revision === this.revision && draftId === this.activeDraftId) {
+        this.draftSavedText = "Не сохранено";
+      }
+      throw err;
+    } finally {
+      if (revision === this.revision && draftId === this.activeDraftId) this.autosaving = false;
+    }
   }
 
   loadContent(params: {
@@ -158,11 +182,9 @@ export class ComposerStore {
     options: PostOptions;
     button: PostButton | null;
     clearImages?: boolean;
+    publicationAttempt?: PublicationAttempt | null;
   }): void {
-    if (this.autosaveTimer) {
-      clearTimeout(this.autosaveTimer);
-      this.autosaveTimer = null;
-    }
+    this.destroy();
     this.activeDraftId = params.draftId;
     this.options = { ...params.options };
     this.button = params.button ? { ...params.button } : null;
@@ -170,15 +192,12 @@ export class ComposerStore {
     this.pushDoc(params.doc);
     this.dirty = false;
     this.autosaving = false;
-    this.pendingRequestKey = randomHex32();
+    this.publicationAttempt = params.publicationAttempt || null;
     this.draftSavedText = "Сохранено";
   }
 
   reset(): void {
-    if (this.autosaveTimer) {
-      clearTimeout(this.autosaveTimer);
-      this.autosaveTimer = null;
-    }
+    this.destroy();
     this.activeDraftId = null;
     this.images = [];
     this.button = null;
@@ -186,7 +205,7 @@ export class ComposerStore {
     this.pushDoc(null);
     this.dirty = false;
     this.autosaving = false;
-    this.pendingRequestKey = "";
+    this.publicationAttempt = null;
     this.draftSavedText = "";
     clearAutosaveSnapshot();
   }

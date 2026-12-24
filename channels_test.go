@@ -18,7 +18,7 @@ func TestChannelDiscoveryAndPublication(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if len(store.channelIDs()) != 1 {
+	if len(store.chatIDs("channel")) != 1 {
 		t.Fatal("channel not registered exactly once")
 	}
 	rights := func(post bool) {

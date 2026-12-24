@@ -1,7 +1,7 @@
 <script lang="ts">
   import Check from "@lucide/svelte/icons/check";
   import { untrack, onDestroy } from "svelte";
-  import { requestChatConnection, waitForConnectedChat, type ConnectKind } from "../connectChat";
+  import { requestChatConnection, waitForConnectionReceipt, alreadyConnectedMessage, type ConnectKind } from "../connectChat";
   import BottomSheet from "../../../shared/ui/BottomSheet.svelte";
   import { getInitials } from "../../../shared/lib/format";
   import type { StudioChannel } from "../../../shared/types/studio";
@@ -11,6 +11,8 @@
     channels = [],
     selectedChannelId = null,
     loading = false,
+    partial = false,
+    authError = "",
     onPick,
     onRefresh,
     onConnected,
@@ -20,27 +22,22 @@
     channels: StudioChannel[];
     selectedChannelId: number | null;
     loading?: boolean;
+    partial?: boolean;
+    authError?: string;
     onPick: (id: number) => void;
     onRefresh: () => Promise<StudioChannel[]>;
     onConnected: () => void;
     onClose: () => void;
   } = $props();
-  let search = $state("");
   let connecting = $state<ConnectKind | null>(null);
   let status = $state("");
-  let manual = $state(false);
   let controller: AbortController | null = null;
-  let previous = new Set<number>();
-  let attemptedKind: ConnectKind | null = null;
 
   function reset() {
     controller?.abort();
     controller = null;
     connecting = null;
-    search = "";
     status = "";
-    manual = false;
-    attemptedKind = null;
   }
 
   $effect(() => {
@@ -50,38 +47,41 @@
   onDestroy(() => controller?.abort());
 
   async function connect(kind: ConnectKind) {
-    if (connecting || loading) return;
+    if (connecting) return;
     controller?.abort();
     const current = new AbortController();
     controller = current;
-    connecting = attemptedKind = kind;
-    previous = new Set(channels.map(c => c.id));
+    connecting = kind;
     status = "";
-    manual = false;
     const active = () => open && !current.signal.aborted;
     try {
-      const accepted = await requestChatConnection(kind, current.signal);
+      const requestId = await requestChatConnection(kind, current.signal);
+      if (!active() || requestId === null) return;
+      // The native picker is closed. Do not block or replace the list while checking.
+      connecting = null;
+      const refresh = onRefresh().catch(() => []);
+      const receipt = await waitForConnectionReceipt(requestId, current.signal);
       if (!active()) return;
-      if (!accepted) {
-        // Closing the native picker without selecting a chat is not an error.
-        attemptedKind = null;
+      if (receipt && receipt.alreadyConnected) {
+        status = alreadyConnectedMessage(kind);
+        void refresh;
         return;
       }
-      status = "Проверяем подключение…";
-      if (await waitForConnectedChat(kind, previous, onRefresh, active)) {
-        search = "";
-        status = "";
-        attemptedKind = null;
+      const first = await refresh;
+      if (!active()) return;
+      const latest = receipt && !first.some(c => c.id === receipt.chatId)
+        ? await onRefresh().catch(() => first) : first;
+      if (!active()) return;
+      if (receipt && latest.some(c => c.id === receipt.chatId)) {
         onConnected();
-      } else if (active()) {
-        status = "Получатель пока не появился. Проверьте права бота.";
-        manual = true;
+      } else if (!receipt) {
+        // A delayed or missing event is not proof that a particular chat is connected.
+        void onRefresh().catch(() => {});
+      } else {
+        status = "Получатель пока не появился в списке.";
       }
     } catch {
-      if (active()) {
-        status = "Не удалось открыть список WB Chat.";
-        manual = true;
-      }
+      if (active()) status = "Не удалось открыть список WB Chat.";
     } finally {
       if (controller === current) {
         connecting = null;
@@ -89,48 +89,18 @@
       }
     }
   }
-
-  async function refreshOnReturn() {
-    if (!open || connecting || loading || !attemptedKind || document.visibilityState !== "visible") return;
-    try {
-      const latest = await onRefresh();
-      if (!open || !attemptedKind) return;
-      const kind = attemptedKind;
-      if (latest.some(c => !previous.has(c.id) && (kind === "channel" ? c.type === "channel" : c.type !== "channel"))) {
-        search = "";
-        status = "";
-        manual = false;
-        attemptedKind = null;
-        onConnected();
-      }
-    } catch { /* next open will retry */ }
-  }
-  const matches = $derived(
-    channels.filter((c) =>
-      c.title.toLowerCase().includes(search.trim().toLowerCase()),
-    ),
-  );
 </script>
 
-<svelte:window onfocus={refreshOnReturn} />
-<svelte:document onvisibilitychange={refreshOnReturn} />
-
 <BottomSheet polished {open} title="Выбор канала" {onClose}>
-  <input
-    type="search"
-    aria-label="Найти канал или группу"
-    placeholder="Найти канал или группу"
-    bind:value={search}
-    onkeydown={(e) => {
-      if (e.key === "Enter" && matches.length) onPick(matches[0].id);
-    }}
-  />
   <div class="sheet-list">
-    {#if channels.length === 0}
-      <div class="empty-channels">{loading ? "Загрузка…" : "Каналы и группы пока не подключены."}</div>
+    {#if !channels.length && loading}
+      <div class="empty-channels">Загрузка…</div>
+    {:else if !channels.length && authError}
+      <div class="empty-channels" role="status">{authError}. Откройте список повторно.</div>
+    {:else if channels.length === 0}
+      <div class="empty-channels">{partial ? "Не удалось проверить права." : "Каналы и группы пока не подключены."}</div>
     {:else}
-      {#if !matches.length}<div class="empty-channels">Совпадений нет</div>{/if}
-      {#each matches as ch (ch.id)}
+      {#each channels as ch (ch.id)}
         <button
           type="button"
           aria-pressed={ch.id === selectedChannelId}
@@ -158,15 +128,15 @@
     {/if}
   </div>
 
+  {#if partial && !loading && !authError}<p class="connect-status" role="status">Список неполный. Откройте его повторно.</p>{/if}
   {#if status}<p class="connect-status" role="status">{status}</p>{/if}
-  {#if manual}<p class="connect-status">Добавьте бота администратором с правом публикации в WB Chat и вернитесь в Студию.</p>{/if}
 
   {#snippet footer()}
     <div class="sheet-foot">
-      <button type="button" class="btn-connect" disabled={loading || !!connecting} onclick={() => connect("channel")}>
+      <button type="button" class="btn-connect" disabled={!!connecting} onclick={() => connect("channel")}>
         {connecting === "channel" ? "Подключаем…" : "Подключить канал"}
       </button>
-      <button type="button" class="btn-connect" disabled={loading || !!connecting} onclick={() => connect("supergroup")}>
+      <button type="button" class="btn-connect" disabled={!!connecting} onclick={() => connect("supergroup")}>
         {connecting === "supergroup" ? "Подключаем…" : "Подключить группу"}
       </button>
     </div>
@@ -174,15 +144,6 @@
 </BottomSheet>
 
 <style>
-  input {
-    width: 100%;
-    border: 1px solid var(--wb-sep);
-    padding: 11px;
-    border-radius: 10px;
-    background: var(--wb-bg-sec);
-    color: inherit;
-    margin-bottom: 16px;
-  }
   .sheet-list {
     display: flex;
     flex-direction: column;
@@ -286,7 +247,6 @@
     transition: background-color 140ms ease;
   }
   .connect-status { margin: 0; font-size: 12px; color: var(--wb-polish-muted); line-height: 1.4; }
-  input { padding: 12px; margin-bottom: 0; min-height: 44px; border-radius: 8px; }
   .sheet-list { margin: 0; }
   .ch-item { min-height: 56px; padding: 8px 0; gap: 8px; }
   .ch-item.active { border-radius: 8px; padding-left: 8px; padding-right: 8px; }

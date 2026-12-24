@@ -2,7 +2,7 @@ import { mount } from "svelte";
 import "./shared/styles/theme.css";
 import { authenticate } from "./shared/api/httpApi";
 import { getChatPage } from "./shared/wb-chat/chatPage";
-import { installIOSViewport } from "./shared/wb-chat/iosViewport";
+import { installViewport } from "./shared/wb-chat/viewport";
 
 async function start(target: HTMLElement) {
   target.textContent = "Подключение к WB Chat…";
@@ -13,7 +13,7 @@ async function start(target: HTMLElement) {
     await authenticate();
     const { default: App } = await import("./app/App.svelte");
     target.replaceChildren();
-    installIOSViewport();
+    installViewport();
     mount(App, { target });
   } catch (e) {
     target.textContent =

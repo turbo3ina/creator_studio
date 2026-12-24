@@ -16,6 +16,11 @@
   --wb-radius-sm: 8px;
   --wb-shadow-sm: none;
   --wb-shadow-md: 0 12px 36px rgba(0, 0, 0, 0.28);
+  --studio-safe-bottom: var(--chat-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+}
+
+html[data-studio-keyboard-open] {
+  --studio-safe-bottom: 0px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -42,8 +47,9 @@ html,
 body {
   margin: 0;
   padding: 0;
-  min-height: 100%;
-  overflow-x: hidden;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
   background: var(--wb-bg-sec);
   color: var(--wb-text);
   font: 14px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Inter, sans-serif;
@@ -51,16 +57,11 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-html[data-studio-ios-viewport],
-html[data-studio-ios-viewport] body {
-  height: 100%;
-  overflow: hidden;
-  overscroll-behavior: none;
-}
-
-/* Prevent WebKit focus zoom without disabling user pinch-zoom. */
-html[data-studio-ios-viewport] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, [contenteditable="true"]) {
-  font-size: 16px;
+/* Prevent mobile browser focus zoom without disabling user pinch-zoom. */
+@media (pointer: coarse) {
+  :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, [contenteditable="true"]) {
+    font-size: 16px;
+  }
 }
 
 button,

@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { Drawer } from "vaul-svelte";
+  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import X from "@lucide/svelte/icons/x";
-  import { usesIOSViewport } from "../wb-chat/iosViewport";
+  import { overlayStack } from "./overlayStack.svelte";
 
-  const iosViewport = usesIOSViewport();
+  const MOBILE_QUERY = "(max-width: 819px)";
 
   let {
     open = $bindable(false),
@@ -26,42 +27,73 @@
     footer?: Snippet;
   } = $props();
 
+  const titleId = `bs-title-${Math.random().toString(36).slice(2, 9)}`;
+
+  let isMobile = $state(
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia(MOBILE_QUERY).matches
+      : false,
+  );
+
+  $effect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia(MOBILE_QUERY);
+    isMobile = mq.matches;
+    const onChange = (ev: MediaQueryListEvent) => {
+      isMobile = ev.matches;
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  });
+
+  function close() {
+    if (!open) return;
+    open = false;
+    onClose?.();
+  }
+
   function handleOpenChange(next: boolean) {
     open = next;
     if (!next) onClose?.();
   }
+
+  $effect(() => {
+    if (!open) return;
+    const removeOverlay = overlayStack.push(close);
+    if (!isMobile) return removeOverlay;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        close();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      removeOverlay();
+    };
+  });
 </script>
 
-<Drawer.Root
-  bind:open
-  onOpenChange={handleOpenChange}
-  shouldScaleBackground={false}
-  direction="bottom"
-  dismissible={true}
-  handleOnly={false}
-  closeThreshold={0.16}
-  scrollLockTimeout={150}
-  repositionInputs={!iosViewport}
-  noBodyStyles={iosViewport}
->
-  <Drawer.Portal>
-    <Drawer.Overlay class={["bs-overlay", polished && "polished-overlay"]} />
-    <Drawer.Content class={["bs-content", polished && "polished-ui", lowerActions && "lower-actions"]}>
-      <div class="bs-handle-wrap">
-        <Drawer.Handle class="bs-handle" />
-      </div>
-
-      <div class="bs-head">
+{#if isMobile}
+  {#if open}
+    <div
+      class={["bs-page", polished && "polished-ui", lowerActions && "lower-actions"]}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+    >
+      <header class="bs-page-head">
+        <button type="button" class="bs-page-back" onclick={close} aria-label="Назад">
+          <ArrowLeft size={20} strokeWidth={2} />
+        </button>
         <div class="bs-head-text">
-          <Drawer.Title class="bs-title">{title}</Drawer.Title>
+          <h2 id={titleId} class="bs-page-title">{title}</h2>
           {#if subtitle}
-            <Drawer.Description class="bs-sub">{subtitle}</Drawer.Description>
+            <p class="bs-page-sub">{subtitle}</p>
           {/if}
         </div>
-        <Drawer.Close class="bs-close" aria-label="Закрыть">
-          <X size={16} strokeWidth={2} />
-        </Drawer.Close>
-      </div>
+      </header>
 
       <div class="bs-body">
         {@render children()}
@@ -72,11 +104,132 @@
           {@render footer()}
         </div>
       {/if}
-    </Drawer.Content>
-  </Drawer.Portal>
-</Drawer.Root>
+    </div>
+  {/if}
+{:else}
+  <Drawer.Root
+    bind:open
+    onOpenChange={handleOpenChange}
+    shouldScaleBackground={false}
+    direction="bottom"
+    dismissible={true}
+    handleOnly={false}
+    closeThreshold={0.16}
+    scrollLockTimeout={150}
+    repositionInputs={false}
+  >
+    <Drawer.Portal>
+      <Drawer.Overlay class={["bs-overlay", polished && "polished-overlay"]} />
+      <Drawer.Content class={["bs-content", polished && "polished-ui", lowerActions && "lower-actions"]}>
+        <div class="bs-handle-wrap">
+          <Drawer.Handle class="bs-handle" />
+        </div>
+
+        <div class="bs-head">
+          <div class="bs-head-text">
+            <Drawer.Title class="bs-title">{title}</Drawer.Title>
+            {#if subtitle}
+              <Drawer.Description class="bs-sub">{subtitle}</Drawer.Description>
+            {/if}
+          </div>
+          <Drawer.Close class="bs-close" aria-label="Закрыть">
+            <X size={16} strokeWidth={2} />
+          </Drawer.Close>
+        </div>
+
+        <div class="bs-body">
+          {@render children()}
+        </div>
+
+        {#if footer}
+          <div class="bs-footer">
+            {@render footer()}
+          </div>
+        {/if}
+      </Drawer.Content>
+    </Drawer.Portal>
+  </Drawer.Root>
+{/if}
 
 <style>
+  .bs-page {
+    position: fixed;
+    top: var(--studio-viewport-top, 0px);
+    left: 0;
+    right: 0;
+    height: var(--studio-viewport-height, 100dvh);
+    z-index: 71;
+    display: flex;
+    flex-direction: column;
+    background: var(--wb-surface);
+    color: var(--wb-text);
+    padding-top: var(--chat-safe-area-inset-top, 0px);
+    padding-left: var(--chat-safe-area-inset-left, 0px);
+    padding-right: var(--chat-safe-area-inset-right, 0px);
+    padding-bottom: var(--studio-safe-bottom);
+    animation: bs-page-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  @keyframes bs-page-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .bs-page-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 52px;
+    padding: 6px 14px 6px 6px;
+    border-bottom: 1px solid var(--wb-sep);
+    flex-shrink: 0;
+    background: var(--wb-surface);
+  }
+
+  .bs-page-back {
+    border: 0;
+    background: transparent;
+    color: var(--wb-text);
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.14s ease;
+  }
+
+  .bs-page-back:active {
+    background: color-mix(in srgb, var(--wb-text) 8%, transparent);
+  }
+
+  .bs-page-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.28;
+    color: var(--wb-text);
+  }
+
+  .bs-page-sub {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--wb-polish-muted, var(--wb-muted));
+    line-height: 1.32;
+  }
+
+  .bs-page :global(input),
+  .bs-page :global(textarea) {
+    user-select: text !important;
+  }
+
   :global(.bs-overlay) {
     position: fixed;
     inset: 0;
@@ -89,12 +242,12 @@
     position: fixed;
     left: 0;
     right: 0;
-    bottom: 0;
+    bottom: var(--studio-viewport-bottom, 0px);
     z-index: 71;
     margin: 0 auto;
     width: 100%;
     max-width: 520px;
-    max-height: 86dvh;
+    max-height: min(86dvh, calc(var(--studio-viewport-height, 100dvh) - 12px));
     background: var(--wb-surface);
     color: var(--wb-text);
     border: 1px solid var(--wb-sep);
@@ -104,12 +257,7 @@
     display: flex;
     flex-direction: column;
     outline: none;
-    padding-bottom: var(--chat-safe-area-inset-bottom, 0px);
-  }
-
-  :global(html[data-studio-ios-viewport] .bs-content) {
-    bottom: var(--studio-viewport-bottom, 0px);
-    max-height: min(86dvh, calc(var(--studio-viewport-height, 100dvh) - 12px));
+    padding-bottom: var(--studio-safe-bottom);
   }
 
   :global(.bs-content input),
@@ -187,6 +335,7 @@
   }
 
   .bs-body {
+    flex: 1;
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -199,6 +348,29 @@
   .bs-footer {
     padding: 10px 16px 14px;
     border-top: 1px solid var(--wb-sep);
+    flex-shrink: 0;
+    background: var(--wb-surface);
+  }
+
+  .bs-footer:empty,
+  .bs-footer:not(:has(*)) {
+    display: none;
+  }
+
+  .bs-page.polished-ui .bs-body {
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .bs-page.polished-ui .bs-footer {
+    padding: 12px 16px 14px;
+  }
+
+  .bs-page.lower-actions .bs-body {
+    padding-bottom: 12px;
+  }
+
+  .bs-page.lower-actions .bs-body > :global(*) {
     flex-shrink: 0;
   }
 
@@ -217,5 +389,4 @@
   :global(.bs-content.lower-actions) .bs-body > :global(*) { flex-shrink: 0; }
   :global(.bs-content.lower-actions) .bs-footer { padding-bottom: 8px; }
   :global(.bs-overlay.polished-overlay) { backdrop-filter: none; }
-
 </style>

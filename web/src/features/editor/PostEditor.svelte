@@ -433,7 +433,7 @@
 <style>
   .editor-stack {
     flex: 1;
-    min-height: 0;
+    min-height: min-content;
     min-width: 0;
     width: 100%;
     max-width: 100%;
@@ -445,7 +445,7 @@
   .editor-card {
     position: relative;
     flex: 1;
-    min-height: 0;
+    min-height: min-content;
     min-width: 0;
     width: 100%;
     max-width: 100%;
@@ -456,11 +456,6 @@
     border-radius: var(--wb-radius-lg);
     overflow: hidden;
     transition: opacity 0.18s ease;
-  }
-
-  :global(html[data-studio-ios-viewport]) .editor-stack,
-  :global(html[data-studio-ios-viewport]) .editor-card {
-    min-height: min-content;
   }
 
   .editor-card.dimmed-for-dnd {

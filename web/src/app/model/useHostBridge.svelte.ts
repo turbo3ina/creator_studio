@@ -1,4 +1,5 @@
 import { getChatPage, safeCall } from "../../shared/wb-chat/chatPage";
+import { overlayStack } from "../../shared/ui/overlayStack.svelte";
 import type { StudioStore } from "./studioStore.svelte";
 
 /**
@@ -22,10 +23,11 @@ export function createHostBridge(studio: StudioStore) {
     });
 
     $effect(() => {
+      const hasOverlay = overlayStack.size > 0;
       const tab = studio.activeTab;
       safeCall((cp) => {
-        if (tab === "editor") cp.BackButton.hide();
-        else cp.BackButton.show();
+        if (hasOverlay || tab !== "editor") cp.BackButton.show();
+        else cp.BackButton.hide();
       });
     });
 
@@ -65,6 +67,7 @@ export function createHostBridge(studio: StudioStore) {
       colorScheme = getChatPage()?.colorScheme || "light";
     };
     const onBack = () => {
+      if (overlayStack.closeTop()) return;
       studio.activeTab = "editor";
     };
     const onPublishClick = () => {

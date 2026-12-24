@@ -326,14 +326,19 @@
     display: contents;
   }
   .studio-shell {
+    position: fixed;
+    top: var(--studio-viewport-top, 0px);
+    left: 0;
+    right: 0;
     width: 100%;
     max-width: 980px;
-    min-height: 100dvh;
+    height: var(--studio-viewport-height, 100dvh);
+    min-height: 0;
     margin: 0 auto;
-    overflow-x: clip;
+    overflow: hidden;
     padding: calc(8px + var(--chat-safe-area-inset-top, 0px))
       calc(12px + var(--chat-safe-area-inset-right, 0px))
-      calc(14px + var(--chat-safe-area-inset-bottom, 0px))
+      calc(14px + var(--studio-safe-bottom))
       calc(12px + var(--chat-safe-area-inset-left, 0px));
     display: flex;
     flex-direction: column;
@@ -347,6 +352,7 @@
     width: 100%;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     gap: 12px;
     align-items: stretch;
   }
@@ -363,23 +369,17 @@
     max-width: 100%;
   }
 
-  .studio-shell[data-tab="preview"],
-  .studio-shell[data-tab="library"] {
-    height: 100dvh;
-    min-height: 0;
+  .pane-editor {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
   }
 
   .studio-shell[data-tab="library"] {
     /* The native publish button is hidden here; keep only the edge spacing. */
-    padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    padding-bottom: max(12px, var(--studio-safe-bottom));
   }
 
   @media (max-width: 819px) {
-    .studio-shell[data-tab="editor"] {
-      height: 100dvh;
-      min-height: 0;
-    }
-
     .studio-workspace[data-mobile-tab="editor"] .pane-preview {
       display: none;
     }
@@ -389,34 +389,10 @@
   }
 
   @media (min-width: 820px) {
-    .studio-shell:not([data-tab="library"]) {
-      height: 100dvh;
-      min-height: 0;
-    }
     .studio-workspace {
       grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-      grid-template-rows: minmax(0, 1fr);
       align-items: stretch;
     }
-  }
-
-  :global(html[data-studio-ios-viewport]) .studio-shell {
-    position: fixed;
-    top: var(--studio-viewport-top, 0px);
-    left: 0;
-    right: 0;
-    height: var(--studio-viewport-height, 100dvh);
-    min-height: 0;
-    overflow: hidden;
-  }
-
-  :global(html[data-studio-ios-viewport]) .studio-workspace {
-    grid-template-rows: minmax(0, 1fr);
-  }
-
-  :global(html[data-studio-ios-viewport]) .pane-editor {
-    overflow-y: auto;
-    overscroll-behavior-y: contain;
   }
 
   .bottom-cta-stack {

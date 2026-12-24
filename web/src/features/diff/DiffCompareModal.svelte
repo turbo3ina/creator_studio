@@ -1,6 +1,7 @@
 <script lang="ts">
   import { computeTextDiff } from "./textDiff";
   import type { PasteIssue } from "../editor/pasteAdapter";
+  import { overlayStack } from "../../shared/ui/overlayStack.svelte";
   import InlineDiffView from "./ui/InlineDiffView.svelte";
   import SplitDiffView from "./ui/SplitDiffView.svelte";
 
@@ -32,6 +33,11 @@
 
   let viewMode = $state<"inline" | "split">("inline");
   const diff = $derived(computeTextDiff(originalText, adaptedText));
+
+  $effect(() => {
+    if (!open) return;
+    return overlayStack.push(onClose);
+  });
 </script>
 
 {#if open}
@@ -128,7 +134,10 @@
 <style>
   .diff-backdrop {
     position: fixed;
-    inset: 0;
+    top: var(--studio-viewport-top, 0px);
+    left: 0;
+    right: 0;
+    height: var(--studio-viewport-height, 100dvh);
     background: rgba(12, 10, 22, 0.58);
     backdrop-filter: blur(4px);
     display: grid;
@@ -140,7 +149,7 @@
   .diff-modal {
     width: 100%;
     max-width: 720px;
-    max-height: 86vh;
+    max-height: min(86dvh, calc(var(--studio-viewport-height, 100dvh) - 24px));
     background: var(--wb-surface);
     border: 1px solid var(--wb-sep);
     border-radius: 20px;
@@ -148,6 +157,25 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+  }
+
+  @media (max-width: 819px) {
+    .diff-backdrop {
+      padding: 0;
+      background: var(--wb-surface);
+      backdrop-filter: none;
+    }
+
+    .diff-modal {
+      max-width: none;
+      height: 100%;
+      max-height: 100%;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      padding-top: var(--chat-safe-area-inset-top, 0px);
+      padding-bottom: var(--studio-safe-bottom);
+    }
   }
 
   .diff-head {

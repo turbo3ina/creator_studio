@@ -972,14 +972,10 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    max-height: min(240px, 34dvh);
+    max-height: min(240px, calc(var(--studio-viewport-height, 100dvh) * 0.34));
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
-  }
-
-  :global(html[data-studio-ios-viewport]) .rows-list {
-    max-height: min(240px, calc(var(--studio-viewport-height, 100dvh) * 0.34));
   }
 
   .rows-list.is-muted {

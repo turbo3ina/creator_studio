@@ -1,14 +1,25 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 )
 
 func TestChannelDiscoveryAndPublication(t *testing.T) {
 	url, svc, store := newTestAPI(t)
-	if err := store.configureChannels(" -700, -700 "); err != nil {
+	_, bot := fakeChat(t)
+	var event update
+	if err := json.Unmarshal([]byte(`{"my_chat_member":{"chat":{"id":-700,"type":"channel","title":"Анонсы"},"new_chat_member":{"status":"administrator","can_post_messages":true}}}`), &event); err != nil {
 		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := bot.handle(context.Background(), store, "", event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(store.channelIDs()) != 1 {
+		t.Fatal("channel not registered exactly once")
 	}
 	rights := func(post bool) {
 		svc.ScriptOK("getChatMember", params{"user": params{"id": 42}, "status": "creator"})
@@ -23,7 +34,7 @@ func TestChannelDiscoveryAndPublication(t *testing.T) {
 	if status != 200 || json.Unmarshal([]byte(body), &list) != nil || len(list.Chats) != 1 || list.Chats[0].Title != "Анонсы" {
 		t.Fatal(status, body)
 	}
-	const post = `{"launch":"data","chat_id":-700,"text":"Сегодня встреча"}`
+	const post = `{"launch":"data","chatId":-700,"requestKey":"0123456789abcdef0123456789abcdef","text":"Сегодня встреча"}`
 	for _, allowed := range []bool{false, true} {
 		scriptLaunch(svc, 42, "Автор", false, "")
 		svc.ScriptOK("getChat", chat)
@@ -33,7 +44,7 @@ func TestChannelDiscoveryAndPublication(t *testing.T) {
 			svc.ScriptOK("sendMessage", params{"message_id": 1})
 			want = 200
 		}
-		if code, msg := postJSON(t, url+"/publish", post); code != want {
+		if code, msg := postJSON(t, url+"/api/posts", post); code != want {
 			t.Fatal(code, msg)
 		}
 	}

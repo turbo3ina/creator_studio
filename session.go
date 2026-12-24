@@ -22,13 +22,10 @@ const (
 
 // webRequest is the body of every mini app API request.
 type webRequest struct {
-	JobKey     string
-	RequestKey string
-	Entities   []entity
+	JobKey string
 	AssistantOptions
 	Launch           string `json:"launch"`
 	Text             string `json:"text"`
-	ChatID           int64  `json:"chat_id"`
 	ConnectType      string `json:"connectType"`
 	OnboardingStatus string `json:"status"`
 	OnboardingStep   string `json:"step"`
@@ -132,7 +129,6 @@ func (a *api) session(w http.ResponseWriter, r *http.Request) {
 		"userId":     data.User.ID, "botId": a.bot.id, "name": data.User.FirstName,
 		"botUsername": a.bot.username,
 		"botName":     a.bot.name,
-		"canSend":     false,
 		"canCorrect":  a.ai != nil,
 		"libraryDB":   a.store.db != nil,
 	})
@@ -159,50 +155,6 @@ func (a *api) chats(w http.ResponseWriter, r *http.Request) {
 	}
 	chats, partial := a.publishTargets(ctx, data.User.ID)
 	writeJSON(w, http.StatusOK, params{"chats": chats, "partial": partial})
-}
-
-// send rejects legacy personal-chat publication requests from cached clients.
-func (a *api) send(w http.ResponseWriter, r *http.Request) {
-	if _, _, ok := a.authorizedRequest(w, r); !ok {
-		return
-	}
-	writeJSON(w, http.StatusForbidden, params{"reason": "Публикация доступна только в каналы и группы"})
-}
-
-// publish checks current membership before sending as the bot.
-func (a *api) publish(w http.ResponseWriter, r *http.Request) {
-	req, data, ok := a.authorizedRequest(w, r)
-	if !ok {
-		return
-	}
-	if !validPostText(req.Text) {
-		writeJSON(w, http.StatusUnprocessableEntity, struct{}{})
-		return
-	}
-	if req.ChatID == 0 {
-		writeJSON(w, http.StatusUnprocessableEntity, struct{}{})
-		return
-	}
-	channel := a.store.activeChannel(req.ChatID)
-	if !channel && !a.store.activeGroup(req.ChatID) {
-		writeJSON(w, 403, params{"reason": "Чат недоступен для публикации"})
-		return
-	}
-	allowed, err := a.bot.mayPublish(r.Context(), req.ChatID, data.User.ID, channel)
-	if err != nil {
-		writeJSON(w, 502, params{"reason": "Не удалось подтвердить права в WB Chat"})
-		return
-	}
-	if !allowed {
-		writeJSON(w, 403, params{"reason": "У вас или бота нет права на публикацию в этом чате"})
-		return
-	}
-	if err := a.bot.call(r.Context(), "sendMessage", params{"chat_id": req.ChatID, "text": req.Text, "parse_mode": "Markdown"}, nil); err != nil {
-		slog.Error("sendMessage", "chat_id", req.ChatID, "err", err)
-		writeJSON(w, http.StatusBadGateway, map[string]string{"reason": wbReason(err)})
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 // writeJSON answers one JSON document.

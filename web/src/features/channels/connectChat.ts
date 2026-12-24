@@ -37,7 +37,7 @@ export async function waitForConnectedChat(
     try {
       const latest = await refresh();
       if (!active()) return false;
-      if (latest.some(c => c.canPublish && !previous.has(c.id) &&
+      if (latest.some(c => !previous.has(c.id) &&
         (kind === "channel" ? c.type === "channel" : ["group", "supergroup"].includes(c.type)))) return true;
     } catch { /* transient rights/network check: retry */ }
   }

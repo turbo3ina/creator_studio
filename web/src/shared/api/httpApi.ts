@@ -1,7 +1,6 @@
 import { deletedDefaultsStorageKey, readDeletedDefaultTemplateIds, isDefaultTemplate } from "../../features/templates/templatesStore";
 import { NEW_ONBOARDING, parseOnboarding, reconcileOnboarding, terminal, type OnboardingState } from "../../features/onboarding/state";
 import { getChatPage } from "../wb-chat/chatPage";
-import { MAX_TEXT_UTF16, renderEntitiesToHtml } from "../wb-chat/serializer";
 import type {
   BootstrapResponse,
   PublishedPost,
@@ -12,7 +11,6 @@ import type {
 import type {
   PublishPostInput,
   SaveDraftInput,
-  StudioApiClient,
 } from "./types";
 
 export let session: GoSessionResponse;
@@ -71,6 +69,7 @@ export async function postGoJson<T>(
   path: string,
   payload: Record<string, unknown>,
   keepalive = false,
+  signal?: AbortSignal,
 ): Promise<T> {
   const launch = getChatPage()?.initData || "";
   const res = await fetch(path, {
@@ -78,6 +77,7 @@ export async function postGoJson<T>(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ launch, ...payload }),
     keepalive,
+    signal,
   });
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
@@ -105,11 +105,6 @@ function mapGoChatsToChannels(chats: GoChatInfo[]): StudioChannel[] {
     id: chat.id,
     title: chat.title || `Чат ${chat.id}`,
     type: chat.type || "supergroup",
-    botCanPost: true,
-    userCanPost: true,
-    canPublish: true,
-    userRole: "member",
-    reason: null,
   }));
 }
 
@@ -237,9 +232,7 @@ export async function fetchPublishChannels(): Promise<{ channels: StudioChannel[
   return { channels, partial };
 }
 
-export const httpApi: StudioApiClient = {
-  kind: "http",
-
+export const httpApi = {
   async bootstrap(): Promise<BootstrapResponse> {
     const { channels, partial } = await fetchPublishChannels();
     const botName = session.botName?.trim() || session.botUsername || "Бот";
@@ -248,23 +241,17 @@ export const httpApi: StudioApiClient = {
     cachedUser = {
       id: session.userId,
       first_name: session.name || cpUser?.first_name || "Автор",
-      username: cpUser?.username,
     };
 
     const local = usesLibraryDB() ? await libraryList() : null;
     const fallback = local ? null : loadLocalState();
     return {
-      ok: true,
-      mode: "live",
       partial,
       bot: {
         id: session.botId,
         username: session.botUsername,
         first_name: botName,
-        pages_granted: true,
       },
-      user: cachedUser,
-      limits: { maxTextUtf16: MAX_TEXT_UTF16 },
       channels,
       drafts: local?.draft ?? fallback!.drafts,
       posts: local?.post ?? fallback!.posts,
@@ -314,7 +301,7 @@ export const httpApi: StudioApiClient = {
   async publishPost(
     params: PublishPostInput,
   ): Promise<{ ok: true; post: PublishedPost }> {
-    if (!cachedChannels.some(c => c.id === params.channelId && c.canPublish))
+    if (!cachedChannels.some(c => c.id === params.channelId))
       throw new Error("Выберите канал или группу.");
     const data = await postGoJson<{ messageId: number }>(
       "/api/posts",
@@ -334,15 +321,10 @@ export const httpApi: StudioApiClient = {
       mediaCount: params.images.length,
       channelId: params.channelId,
       channelTitle: channel?.title || `Чат ${params.channelId}`,
-      channelUsername: channel?.username || null,
-      signMessages: Boolean(channel?.sign_messages),
       userId: cachedUser.id,
-      authorName: [cachedUser.first_name, cachedUser.last_name]
-        .filter(Boolean)
-        .join(" "),
+      authorName: cachedUser.first_name,
       text: params.text,
       entities: params.entities,
-      previewHtml: renderEntitiesToHtml(params.text, params.entities),
       options: { ...params.options },
       button: params.button ? { ...params.button } : null,
       requestKey: params.requestKey,

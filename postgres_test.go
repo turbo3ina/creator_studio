@@ -59,8 +59,9 @@ func TestPostgresChannelRestart(t *testing.T) {
 	if err := event(s, removed); !errors.Is(err, errChannelWrite) || !s.activeChannel(-700) {
 		t.Fatal("failed write changed local state")
 	}
-	if len(open(botID+1).channelIDs()) != 0 {
-		t.Fatal("unexpected channel for other bot")
+	other := open(botID + 1)
+	if len(other.channelIDs()) != 0 || len(other.chatIDs("supergroup")) != 0 {
+		t.Fatal("unexpected chat for other bot")
 	}
 	s = open(botID)
 	if len(s.channelIDs()) != 1 || !s.activeChannel(-700) || !s.activeGroup(-701) {
@@ -75,9 +76,13 @@ func TestPostgresChannelRestart(t *testing.T) {
 	svc.ScriptOK("getChatMember", params{"user": params{"id": 42}, "status": "creator"})
 	svc.ScriptOK("getChatMember", params{"user": params{"id": botID, "is_bot": true}, "status": "administrator", "can_post_messages": true})
 	svc.ScriptOK("getChat", params{"id": -700, "type": "channel", "title": "New title"})
-	svc.ScriptError("getChat", 400, "not in group")
-	if list, partial := a.publishTargets(ctx, 42); partial || len(list) != 1 || list[0].Title != "New title" {
-		t.Fatal("restored channel not available")
+	svc.ScriptOK("getChat", params{"id": -701, "type": "supergroup", "title": "Restored group", "permissions": params{"can_send_messages": true}})
+	svc.ScriptOK("getChatMember", params{"user": params{"id": 42}, "status": "member"})
+	svc.ScriptOK("getChatMember", params{"user": params{"id": botID, "is_bot": true}, "status": "member"})
+	if list, partial := a.publishTargets(ctx, 42); partial || len(list) != 2 ||
+		list[0].ID != -700 || list[0].Title != "New title" ||
+		list[1].ID != -701 || list[1].Title != "Restored group" {
+		t.Fatalf("restored chats not available: %+v partial=%v", list, partial)
 	}
 	for _, raw := range []string{removed, removed} {
 		if err := event(s, raw); err != nil {

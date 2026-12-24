@@ -57,9 +57,7 @@ func aiErrorStatus(err error) int {
 func (o AssistantOptions) prompt() (string, error) {
 	agent := o.Agent
 	switch agent {
-	case "":
-		agent = "corrector" // Older clients send only the draft.
-	case "writer", "expand", "ideas", "structure", "editor", "shortener", "headline", "corrector":
+	case "writer", "expand", "ideas", "hook", "editor", "shortener", "headline", "corrector":
 	case "style":
 		switch o.Style {
 		case "Дружелюбный", "Деловой", "Нейтральный", "Разговорный", "Экспертный":

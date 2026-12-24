@@ -175,8 +175,6 @@ func (a *api) recordHistory(ctx context.Context, uid int64, author string, p pub
 	}
 	method := "sendMessage"
 	switch {
-	case p.ChatID == 0:
-		method = "answerWebAppQuery"
 	case len(p.Images) > 1:
 		method = "sendMediaGroup"
 	case len(p.Images) == 1:

@@ -1,7 +1,7 @@
 <script lang="ts">
   import Check from "@lucide/svelte/icons/check";
   import BottomSheet from "../../shared/ui/BottomSheet.svelte";
-  import type { AiAssistResult } from "./assistant";
+  import { withAiDeadline, type AiAssistResult } from "./assistant";
   import { postGoJson } from "../../shared/api/httpApi";
   import { analyzeAndAdaptPaste } from "../editor/pasteAdapter";
   import { computeTextDiff } from "../diff/textDiff";
@@ -50,9 +50,15 @@
   );
   const canRun = $derived(key === "custom" ? !!customPrompt.trim() : !!source.trim());
   let revision = 0;
-  function clear() {
+  let active: AbortController | null = null;
+  function cancelRun() {
     revision++;
+    active?.abort();
+    active = null;
     busy = false;
+  }
+  function clear() {
+    cancelRun();
     error = "";
     result = null;
   }
@@ -61,22 +67,23 @@
   });
   async function trigger() {
     if (!canRun || busy) return;
-    clear();
-    const id = revision;
+    const id = ++revision;
+    const controller = new AbortController();
+    active = controller;
+    error = "";
     busy = true;
-    const instruction =
-      key === "hook"
-        ? "Начни с яркого вопроса и закончи призывом к действию."
-        : customPrompt.trim();
-    const agent = key === "hook" ? "custom" : key;
     try {
-      const data = await postGoJson<{ text: string }>("/api/ai/correct", {
+      const data = await withAiDeadline(signal => postGoJson<{ text: string }>("/api/ai/correct", {
         text: source,
-        agent,
+        agent: key,
         style: key === "style" ? tone : undefined,
-        instruction: agent === "custom" ? instruction : undefined,
-      });
+        instruction: key === "custom" ? customPrompt.trim() : undefined,
+      }, false, signal), controller);
       if (id !== revision) return;
+      if (typeof data.text !== "string" || !data.text.trim()) {
+        error = "ИИ вернул пустой или некорректный ответ. Попробуйте ещё раз.";
+        return;
+      }
       if (data.text === currentText) {
         error = "Помощник не предложил изменений.";
         return;
@@ -93,7 +100,10 @@
       if (id === revision)
         error = e instanceof Error ? e.message : "Ошибка сети";
     } finally {
-      if (id === revision) busy = false;
+      if (id === revision) {
+        active = null;
+        busy = false;
+      }
     }
   }
 </script>
@@ -181,8 +191,10 @@
     <div class="thinking-box">
       <span class="spinner"></span>
       <span>Готовлю вариант текста…</span>
+      <button type="button" class="cancel-generation" onclick={() => { cancelRun(); error = "Генерация отменена."; }}>Отменить</button>
     </div>
-  {:else if result && inlineDiff}
+  {/if}
+  {#if result && inlineDiff}
     <AiResultCard
       {result}
       segments={inlineDiff.segments}
@@ -191,9 +203,9 @@
   {#snippet footer()}
     {#if result}
       <div class="result-actions">
-        <button type="button" class="result-secondary" onclick={() => result && onOpenFullDiff(result)}>Сравнить</button>
-        <button type="button" class="result-secondary" onclick={trigger}>Ещё вариант</button>
-        <button type="button" class="prompt-send result-apply" onclick={() => {
+        <button type="button" class="result-secondary" disabled={busy} onclick={() => result && onOpenFullDiff(result)}>Сравнить</button>
+        <button type="button" class="result-secondary" disabled={busy || !canRun} onclick={trigger}>Ещё вариант</button>
+        <button type="button" class="prompt-send result-apply" disabled={busy} onclick={() => {
           if (result) { onApplyResult(result); onClose(); }
         }}>Применить в редактор</button>
       </div>
@@ -269,6 +281,8 @@
   .result-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .result-secondary { min-height: 40px; background: var(--wb-surface); border: 1px solid var(--wb-sep); border-radius: 8px; color: var(--wb-text); cursor: pointer; font-size: 13px; }
   .result-apply { grid-column: 1 / -1; }
+  .result-secondary:disabled { opacity: 0.45; cursor: not-allowed; }
+  .cancel-generation { margin-left: auto; color: var(--wb-link); background: none; border: 0; padding: 4px; cursor: pointer; font-size: 13px; }
   @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 
   .prompt-input {

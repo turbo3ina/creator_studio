@@ -1,10 +1,7 @@
 import type {
   AttachedImage,
-  BootstrapResponse,
   PostButton,
   PostOptions,
-  PublishedPost,
-  StudioDraft,
   WbMessageEntity,
 } from "../types/studio";
 
@@ -27,14 +24,4 @@ export interface PublishPostInput {
   images: AttachedImage[];
   draftId?: string | null;
   requestKey: string;
-}
-
-export interface StudioApiClient {
-  readonly kind: "http";
-  bootstrap(): Promise<BootstrapResponse>;
-  saveDraft(draft: SaveDraftInput): Promise<{ ok: true; draft: StudioDraft }>;
-  deleteDraft(draftId: string): Promise<{ ok: true; deleted: boolean }>;
-  publishPost(
-    params: PublishPostInput,
-  ): Promise<{ ok: true; post: PublishedPost }>;
 }

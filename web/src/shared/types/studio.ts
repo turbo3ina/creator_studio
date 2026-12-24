@@ -21,29 +21,18 @@ export interface WbMessageEntity {
 export interface StudioChannel {
   id: number;
   title: string;
-  username?: string;
   type: string;
-  sign_messages?: boolean;
-  member_count?: number;
-  botCanPost: boolean;
-  userCanPost: boolean;
-  canPublish: boolean;
-  userRole: string;
-  reason: string | null;
 }
 
 export interface StudioUser {
   id: number;
   first_name: string;
-  last_name?: string;
-  username?: string;
 }
 
 export interface StudioBot {
   id: number;
   username?: string;
   first_name: string;
-  pages_granted?: boolean;
 }
 
 export interface PostOptions {
@@ -89,13 +78,10 @@ export interface PublishedPost {
   mediaCount?: number;
   channelId: number;
   channelTitle: string;
-  channelUsername?: string | null;
-  signMessages?: boolean;
   userId: number;
   authorName?: string;
   text: string;
   entities: WbMessageEntity[];
-  previewHtml?: string;
   options: PostOptions;
   button: PostButton | null;
   requestKey?: string;
@@ -103,12 +89,8 @@ export interface PublishedPost {
 }
 
 export interface BootstrapResponse {
-  ok: true;
   partial?: boolean;
-  mode: "demo" | "live";
   bot: StudioBot;
-  user: StudioUser;
-  limits: { maxTextUtf16: number };
   channels: StudioChannel[];
   drafts: StudioDraft[];
   posts: PublishedPost[];

@@ -10,7 +10,6 @@
 
   let {
     channelTitle = "Ваш канал",
-    authorSignature = "",
     text = "",
     entities = [],
     images = [],
@@ -19,7 +18,6 @@
     button = null,
   }: {
     channelTitle: string;
-    authorSignature: string;
     text: string;
     entities: WbMessageEntity[];
     images: AttachedImage[];
@@ -74,9 +72,6 @@
     {/if}
 
     <div class="pv-meta">
-      {#if authorSignature}
-        <span class="pv-sign">{authorSignature},</span>
-      {/if}
       <span>{nowTime}</span>
     </div>
   </article>
@@ -161,9 +156,6 @@
     color: var(--pv-muted);
   }
 
-  .pv-sign {
-    font-style: italic;
-  }
 
   .pv-cta {
     display: flex;

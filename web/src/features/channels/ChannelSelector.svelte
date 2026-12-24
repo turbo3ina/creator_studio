@@ -41,9 +41,7 @@
   const selected = $derived(
     channels.find((c) => c.id === selectedChannelId) || null,
   );
-  const hasError = $derived(
-    Boolean(authError || (selected && !selected.canPublish)),
-  );
+  const hasError = $derived(Boolean(authError));
 
   function handlePick(id: number) {
     onSelect(id);
@@ -103,11 +101,6 @@
 
   {#if authError}
     <div class="inline-alert">{authError}</div>
-  {:else if selected && !selected.canPublish}
-    <div class="inline-alert">
-      {selected.reason ||
-        "Нет прав на публикацию (проверьте can_post_messages у себя и у бота)."}
-    </div>
   {/if}
 </header>
 

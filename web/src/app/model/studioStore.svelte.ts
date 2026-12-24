@@ -1,5 +1,6 @@
 import { tick } from "svelte";
 import {
+  httpApi,
   postGoJson,
   postPayload,
   consumeDraft,
@@ -7,7 +8,6 @@ import {
   libraryList,
   fetchPublishChannels,
 } from "../../shared/api/httpApi";
-import { studioApi } from "../../shared/api";
 import { hasHostBridge, safeCall } from "../../shared/wb-chat/chatPage";
 import { editorDocFromEntities, MAX_TEXT_UTF16 } from "../../shared/wb-chat/serializer";
 import type { StudioChannel, StudioDraft, PublishedPost, AttachedImage, PostButton, PostOptions, WbMessageEntity } from "../../shared/types/studio";
@@ -90,7 +90,7 @@ export class StudioStore {
       !this.ctaSheetOpen &&
       this.canInteract &&
       !this.publishing &&
-      Boolean(this.channels.selected?.canPublish) &&
+      Boolean(this.channels.selected) &&
       this.composer.hasContent &&
       this.composer.withinLimit,
   );
@@ -196,7 +196,7 @@ export class StudioStore {
     this.channels.loading = true;
     this.channels.authError = "";
     try {
-      const data = await studioApi.bootstrap();
+      const data = await httpApi.bootstrap();
       this.channels.applyBootstrap(data);
       if (data.partial)
         this.toast.show("Не все права удалось проверить. Обновите список.");
@@ -451,7 +451,6 @@ export class StudioStore {
     const ch = this.channels.selected;
     if (
       !ch ||
-      !ch.canPublish ||
       this.publishing ||
       this.onboardingOpen ||
       this.channelPickerOpen ||
@@ -484,7 +483,6 @@ export class StudioStore {
     const ch = this.channels.selected;
     if (
       !ch ||
-      !ch.canPublish ||
       this.publishing ||
       this.activeTab === "library"
     )
@@ -532,7 +530,7 @@ export class StudioStore {
         this.toast.show("Публикация запланирована");
         return;
       }
-      const res = await studioApi.publishPost(input);
+      const res = await httpApi.publishPost(input);
 
       this.publishSheetOpen = false;
       this.drafts.recordPublished(res.post, this.composer.activeDraftId);

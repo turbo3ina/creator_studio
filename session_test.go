@@ -97,37 +97,17 @@ func TestSessionEndpoint(t *testing.T) {
 		t.Fatalf("status = %d, body = %s", status, body)
 	}
 	var got struct {
-		Name    string          `json:"name"`
-		CanSend bool            `json:"canSend"`
-		Chats   json.RawMessage `json:"chats"`
+		Name  string          `json:"name"`
+		Chats json.RawMessage `json:"chats"`
 	}
 	if err := json.Unmarshal([]byte(body), &got); err != nil {
 		t.Fatalf("decode %s: %v", body, err)
 	}
-	if got.Name != "Алиса" || got.CanSend {
-		t.Errorf("name = %q canSend = %v, want Алиса/false", got.Name, got.CanSend)
+	if got.Name != "Алиса" {
+		t.Errorf("name = %q, want Алиса", got.Name)
 	}
 	if got.Chats != nil {
 		t.Fatal("destinations should come from /chats only")
-	}
-}
-
-// TestSessionWithoutQueryID: opened by a link — no one-time answer.
-func TestSessionWithoutQueryID(t *testing.T) {
-	url, svc, _ := newTestAPI(t)
-	scriptLaunch(svc, 42, "Алиса", false, "")
-	status, body := postJSON(t, url+"/session", `{"launch":"data"}`)
-	if status != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", status, body)
-	}
-	var got struct {
-		CanSend bool `json:"canSend"`
-	}
-	if err := json.Unmarshal([]byte(body), &got); err != nil {
-		t.Fatalf("decode %s: %v", body, err)
-	}
-	if got.CanSend {
-		t.Error("canSend = true without query_id")
 	}
 }
 
@@ -160,7 +140,7 @@ func TestChatsEndpoint(t *testing.T) {
 // TestMissingLaunchIsUnauthorized: no launch data — no service.
 func TestMissingLaunchIsUnauthorized(t *testing.T) {
 	url, _, _ := newTestAPI(t)
-	for _, path := range []string{"/session", "/chats", "/send", "/publish"} {
+	for _, path := range []string{"/session", "/chats", "/api/posts"} {
 		if status, body := postJSON(t, url+path, `{}`); status != http.StatusUnauthorized {
 			t.Errorf("POST %s without launch: status = %d, want 401 (body %s)", path, status, body)
 		}
@@ -179,42 +159,34 @@ func TestStaleLaunchIsRejected(t *testing.T) {
 	}
 }
 
-// Personal chat publication must be rejected even with a valid query_id.
-func TestSendForbiddenWithQueryID(t *testing.T) {
+// A verified direct chat is not a valid publication target, with or without a query ID.
+func TestPersonalChatPublicationDenied(t *testing.T) {
 	url, svc, _ := newTestAPI(t)
-	scriptLaunch(svc, 42, "Алиса", true, "8125")
-	status, body := postJSON(t, url+"/send", `{"launch":"data","text":"Пост"}`)
-	if status != http.StatusForbidden {
-		t.Fatalf("status = %d, body = %s", status, body)
+	for _, queryID := range []string{"8125", ""} {
+		scriptLaunch(svc, 42, "Алиса", true, queryID)
+		status, body := postJSON(t, url+"/api/posts", `{"launch":"data","chatId":42,"requestKey":"0123456789abcdef0123456789abcdef","text":"Пост"}`)
+		if status != http.StatusForbidden {
+			t.Fatalf("status = %d, body = %s", status, body)
+		}
 	}
-	if n := svc.Served("answerWebAppQuery"); n != 0 {
-		t.Errorf("answerWebAppQuery served %d times, want 0", n)
+	if svc.Served("sendMessage") != 0 {
+		t.Fatal("unauthorized personal publication")
 	}
 }
 
-// TestSendForbiddenWithoutQueryID: no query_id — the one-time answer is not
-// available, whatever the text.
-func TestSendForbiddenWithoutQueryID(t *testing.T) {
-	url, svc, _ := newTestAPI(t)
-	scriptLaunch(svc, 42, "Алиса", false, "")
-	if status, _ := postJSON(t, url+"/send", `{"launch":"data","text":"Пост"}`); status != http.StatusForbidden {
-		t.Errorf("status = %d, want 403", status)
-	}
-}
-
-// TestPublishSendsToChat: the post lands in the chosen chat as markdown.
+// TestPublishSendsToChat: the post lands in the chosen chat through the current API.
 func TestPublishSendsToChat(t *testing.T) {
 	url, svc, store := newTestAPI(t)
 	allowChat(svc, store)
 	svc.ScriptOK("sendMessage", params{"message_id": 1})
 	scriptLaunch(svc, 42, "Алиса", false, "")
 
-	status, body := postJSON(t, url+"/publish", `{"launch":"data","text":"Привет","chat_id":-500}`)
+	status, body := postJSON(t, url+"/api/posts", `{"launch":"data","text":"Привет","chatId":-500,"requestKey":"0123456789abcdef0123456789abcdef"}`)
 	if status != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", status, body)
 	}
 	messages := svc.requests("sendMessage")
-	if len(messages) != 1 || messages[0]["text"] != "Привет" || messages[0]["chat_id"] != float64(-500) || messages[0]["parse_mode"] != "Markdown" {
+	if len(messages) != 1 || messages[0]["text"] != "Привет" || messages[0]["chat_id"] != float64(-500) || messages[0]["request_key"] != "0123456789abcdef0123456789abcdef" || messages[0]["parse_mode"] != nil {
 		t.Errorf("messages = %+v, want one «Привет»", messages)
 	}
 }
@@ -227,14 +199,14 @@ func TestPublishValidation(t *testing.T) {
 		name string
 		body string
 	}{
-		{"empty text", `{"launch":"data","text":"   ","chat_id":-500}`},
-		{"oversize text", fmt.Sprintf(`{"launch":"data","text":%q,"chat_id":-500}`, strings.Repeat("ы", 4096+1))},
-		{"no chat id", `{"launch":"data","text":"Привет"}`},
+		{"empty text", `{"launch":"data","text":"   ","chatId":-500,"requestKey":"0123456789abcdef0123456789abcdef"}`},
+		{"oversize text", fmt.Sprintf(`{"launch":"data","text":%q,"chatId":-500,"requestKey":"0123456789abcdef0123456789abcdef"}`, strings.Repeat("ы", 4096+1))},
+		{"no chat id", `{"launch":"data","text":"Привет","requestKey":"0123456789abcdef0123456789abcdef"}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			scriptLaunch(svc, 42, "Алиса", false, "")
-			if status, _ := postJSON(t, url+"/publish", tc.body); status != http.StatusUnprocessableEntity {
+			if status, _ := postJSON(t, url+"/api/posts", tc.body); status != http.StatusUnprocessableEntity {
 				t.Errorf("status = %d, want 422", status)
 			}
 		})
@@ -251,7 +223,7 @@ func TestWBErrorBecomesReason(t *testing.T) {
 	scriptLaunch(svc, 42, "Алиса", false, "")
 	svc.ScriptError("sendMessage", http.StatusBadRequest, "bot has no access to the chat")
 
-	status, body := postJSON(t, url+"/publish", `{"launch":"data","text":"Привет","chat_id":-500}`)
+	status, body := postJSON(t, url+"/api/posts", `{"launch":"data","text":"Привет","chatId":-500,"requestKey":"0123456789abcdef0123456789abcdef"}`)
 	if status != http.StatusBadGateway {
 		t.Fatalf("status = %d, body = %s", status, body)
 	}
@@ -282,9 +254,8 @@ func TestSessionReturnsCurrentBotName(t *testing.T) {
 	status, body := postJSON(t, server.URL+"/session", `{"launch":"data"}`)
 	var got struct {
 		BotName, BotUsername string
-		CanSend              bool
 	}
-	if status != 200 || json.Unmarshal([]byte(body), &got) != nil || got.BotName != "Студия автора" || got.BotUsername != "studio_test" || got.CanSend {
+	if status != 200 || json.Unmarshal([]byte(body), &got) != nil || got.BotName != "Студия автора" || got.BotUsername != "studio_test" {
 		t.Fatalf("%d %s", status, body)
 	}
 }

@@ -1,4 +1,4 @@
-import { studioApi } from "../../shared/api";
+import { httpApi } from "../../shared/api/httpApi";
 import type { SaveDraftInput } from "../../shared/api/types";
 import type { PublishedPost, StudioDraft } from "../../shared/types/studio";
 
@@ -22,13 +22,13 @@ export class DraftsStore {
   }
 
   async save(input: SaveDraftInput): Promise<StudioDraft> {
-    const res = await studioApi.saveDraft(input);
+    const res = await httpApi.saveDraft(input);
     this.upsert(res.draft);
     return res.draft;
   }
 
   async remove(id: string): Promise<void> {
-    await studioApi.deleteDraft(id);
+    await httpApi.deleteDraft(id);
     this.items = this.items.filter((d) => d.id !== id);
   }
 

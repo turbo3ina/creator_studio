@@ -43,7 +43,7 @@
   async function refreshConnectedChannels() {
     const previousIds = new Set(studio.channels.items.map(c => c.id));
     const channels = await studio.refreshChannels();
-    const added = channels.filter(c => c.canPublish && !previousIds.has(c.id));
+    const added = channels.filter(c => !previousIds.has(c.id));
     if (added.length === 1 && studio.channels.selectedId === null) studio.selectChannel(added[0].id);
     return channels;
   }
@@ -157,7 +157,6 @@
         <OverlayScrollArea id="preview-scroll" label="Прокрутка превью">
         <ReaderPreview
           channel={studio.channels.selected}
-          user={studio.channels.user}
           text={studio.composer.text}
           entities={studio.composer.entities}
           images={studio.composer.images}

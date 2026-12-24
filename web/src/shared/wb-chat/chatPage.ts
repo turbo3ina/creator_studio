@@ -49,7 +49,6 @@ declare global {
   interface Window {
     studioAccount?: string;
     ChatPage?: ChatPageBridge;
-    demo?: boolean;
   }
 }
 
@@ -57,10 +56,6 @@ export function getChatPage(): ChatPageBridge | null {
   return typeof window !== "undefined" && window.ChatPage
     ? window.ChatPage
     : null;
-}
-
-export function isServerDemoMode(): boolean {
-  return Boolean(typeof window !== "undefined" && window.demo);
 }
 
 export function hasHostBridge(): boolean {

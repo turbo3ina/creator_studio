@@ -43,7 +43,7 @@
       return true;
     } finally { checking = false; }
   }
-  const connected = $derived(channels.filter(c => c.type !== "personal" && c.canPublish));
+  const connected = $derived(channels);
   const userName = $derived(bot?.username && /^[a-zA-Z0-9_]+$/.test(bot.username) ? bot.username : "");
   const botUrl = $derived(userName ? "https://chat.wb.ru/" + userName : "");
   const pages = $derived([

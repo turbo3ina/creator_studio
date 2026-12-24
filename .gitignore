@@ -9,7 +9,6 @@ ai.json
 *.pfx
 *.crt
 *.local
-.railway/
 .netrc
 .ssh/
 .aws/

@@ -96,7 +96,7 @@
       const latest = await onRefresh();
       if (!open || !attemptedKind) return;
       const kind = attemptedKind;
-      if (latest.some(c => c.canPublish && !previous.has(c.id) && (kind === "channel" ? c.type === "channel" : c.type !== "channel"))) {
+      if (latest.some(c => !previous.has(c.id) && (kind === "channel" ? c.type === "channel" : c.type !== "channel"))) {
         search = "";
         status = "";
         manual = false;
@@ -137,20 +137,15 @@
           class={["ch-item", ch.id === selectedChannelId && "active"]}
           onclick={() => onPick(ch.id)}
         >
-          <div class={["avatar", !ch.canPublish && "avatar-err"]}>
+          <div class="avatar">
             {getInitials(ch.title)}
           </div>
           <div class="meta">
             <div class="title-line">
               <span class="title">{ch.title}</span>
-              {#if !ch.canPublish}
-                <span class="status-err">Нет прав</span>
-              {/if}
             </div>
             <div class="sub">
-              {ch.canPublish
-                ? ch.type === "channel" ? "Канал" : "Группа"
-                : ch.reason || "Нет прав на публикацию"}
+              {ch.type === "channel" ? "Канал" : "Группа"}
             </div>
           </div>
           {#if ch.id === selectedChannelId}
@@ -240,10 +235,6 @@
     letter-spacing: 0.02em;
   }
 
-  .avatar.avatar-err {
-    background: color-mix(in srgb, var(--wb-danger) 15%, transparent);
-    color: var(--wb-danger);
-  }
 
   .meta {
     flex: 1;
@@ -273,15 +264,6 @@
     margin-top: 1px;
   }
 
-  .status-err {
-    font-size: 11px;
-    font-weight: 600;
-    padding: 1px 7px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--wb-danger) 14%, transparent);
-    color: var(--wb-danger);
-    white-space: nowrap;
-  }
 
   .check {
     color: var(--wb-accent);
@@ -310,7 +292,6 @@
   .ch-item.active { border-radius: 8px; padding-left: 8px; padding-right: 8px; }
   .title-line { gap: 4px; }
   .sub, .empty-channels { color: var(--wb-polish-muted); }
-  .status-err { font-weight: 500; background: none; padding: 0; }
   .btn-connect { color: var(--wb-polish-accent-text); min-height: 44px; border-radius: 8px; }
   .btn-connect:disabled { opacity: .5; cursor: wait; }
   @media (any-hover: hover) {

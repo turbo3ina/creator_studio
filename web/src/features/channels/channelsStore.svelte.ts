@@ -2,14 +2,12 @@ import { safeCall } from "../../shared/wb-chat/chatPage";
 import type {
   StudioBot,
   StudioChannel,
-  StudioUser,
 } from "../../shared/types/studio";
 
 export class ChannelsStore {
   loading = $state(false);
   authError = $state("");
   bot = $state<StudioBot | null>(null);
-  user = $state<StudioUser | null>(null);
   items = $state<StudioChannel[]>([]);
   selectedId = $state<number | null>(null);
 
@@ -23,11 +21,9 @@ export class ChannelsStore {
 
   applyBootstrap(data: {
     bot: StudioBot;
-    user: StudioUser;
     channels: StudioChannel[];
   }): void {
     this.bot = data.bot;
-    this.user = data.user;
     this.applyChannels(data.channels);
   }
 

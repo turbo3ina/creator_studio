@@ -5,7 +5,6 @@ import { isSafeHttpUrl } from "../src/shared/wb-chat/serializer.ts";
 import { computeTextDiff } from "../src/features/diff/textDiff.ts";
 import { moveAttachedImage } from "../src/shared/lib/imageReorder.ts";
 import { analyzeAndAdaptPaste } from "../src/features/editor/pasteAdapter.ts";
-import { serializeEntitiesToMarkdown } from "../src/shared/wb-chat/serializer.ts";
 import { serializeDocToWb, renderEntitiesToHtml, editorDocFromEntities } from "../src/shared/wb-chat/serializer.ts";
 import { Schema } from "@tiptap/pm/model";
 import {
@@ -260,16 +259,6 @@ test("TipTap preserves UTF-16 offsets and formatting in WB Chat", () => {
   assert.equal(text,"🙂 Пост\nТекст");
   assert.deepEqual(entities,[{type:"bold",offset:3,length:4},{type:"italic",offset:8,length:5}]);
   assert.equal(renderEntitiesToHtml(text,entities),"🙂 <strong>Пост</strong><br><em>Текст</em>");
-});
-
-test("serializeEntitiesToMarkdown converts WB entities to Markdown for Go /publish", () => {
-  const md = serializeEntitiesToMarkdown("Привет мир код ссылка", [
-    { type: "bold", offset: 0, length: 6 },
-    { type: "italic", offset: 7, length: 3 },
-    { type: "code", offset: 11, length: 3 },
-    { type: "text_link", offset: 15, length: 6, url: "https://chat.wb.ru/" },
-  ]);
-  assert.equal(md, "*Привет* _мир_ `код` [ссылка](https://chat.wb.ru/)");
 });
 
 test("URL fields auto-prefix bare input without duplicating explicit protocols", () => {

@@ -34,7 +34,7 @@ func TestCorrector(t *testing.T) {
 			w.Write([]byte(tc.body))
 		}))
 		c := aiConfig{s.URL, "test-secret", "test"}
-		got, err := c.generate(context.Background(), s.Client(), "Превет!", AssistantOptions{})
+		got, err := c.generate(context.Background(), s.Client(), "Превет!", AssistantOptions{Agent: "corrector"})
 		s.Close()
 		if got != tc.want || (err == nil) != (tc.want != "") || (err != nil && strings.Contains(err.Error(), c.Token)) {
 			t.Fatalf("unexpected response %q %v", got, err)

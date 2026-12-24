@@ -72,7 +72,7 @@ func allowChat(s *testService, store *ChatStore) {
 
 func TestPublishDenied(t *testing.T) {
 	url, s, store := newTestAPI(t)
-	const body = `{"launch":"data","chat_id":-500,"text":"Тест"}`
+	const body = `{"launch":"data","chatId":-500,"requestKey":"0123456789abcdef0123456789abcdef","text":"Тест"}`
 	for _, status := range []string{"unknown", "left", "member", "administrator"} {
 		scriptLaunch(s, 42, "Автор", false, "")
 		if status != "unknown" {
@@ -80,7 +80,7 @@ func TestPublishDenied(t *testing.T) {
 			s.ScriptOK("getChat", params{"id": -500, "type": "channel"})
 			s.ScriptOK("getChatMember", params{"user": params{"id": 42}, "status": status})
 		}
-		if code, _ := postJSON(t, url+"/publish", body); code != 403 {
+		if code, _ := postJSON(t, url+"/api/posts", body); code != 403 {
 			t.Fatal(status, code)
 		}
 	}

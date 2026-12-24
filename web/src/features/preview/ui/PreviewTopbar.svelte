@@ -7,11 +7,9 @@
 
   let {
     channelTitle = "Ваш канал",
-    memberCount = 0,
     theme = $bindable<PreviewThemeMode>("auto"),
   }: {
     channelTitle: string;
-    memberCount?: number;
     theme: PreviewThemeMode;
   } = $props();
 </script>
@@ -21,11 +19,7 @@
     <div class="pv-avatar">{getInitials(channelTitle)}</div>
     <div class="pv-ch-meta">
       <div class="pv-ch-name">{channelTitle}</div>
-      <div class="pv-ch-sub">
-        {memberCount
-          ? `${memberCount.toLocaleString("ru-RU")} подп.`
-          : "Предпросмотр"}
-      </div>
+      <div class="pv-ch-sub">Предпросмотр</div>
     </div>
   </div>
 

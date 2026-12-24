@@ -10,8 +10,21 @@ import (
 )
 
 func TestAuthorModes(t *testing.T) {
+	entries, err := prompts.ReadDir("static")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := map[string]bool{"writer.md": true, "ideas.md": true, "expand.md": true, "headline.md": true, "editor.md": true, "corrector.md": true, "shortener.md": true, "hook.md": true, "style.md": true, "custom.md": true}
+	if len(entries) != len(expected) {
+		t.Fatalf("embedded prompts: got %d, want %d", len(entries), len(expected))
+	}
+	for _, entry := range entries {
+		if !expected[entry.Name()] {
+			t.Errorf("unexpected prompt: %s", entry.Name())
+		}
+	}
 	for _, tc := range []struct{ agent, keyword, extra string }{
-		{"writer", "описанию", ""}, {"expand", "мысль", ""}, {"ideas", "пять", ""}, {"structure", "порядке", ""},
+		{"writer", "описанию", ""}, {"expand", "мысль", ""}, {"ideas", "пять", ""}, {"hook", "призыв", ""},
 		{"editor", "структуру", ""}, {"shortener", "повторы", ""}, {"corrector", "орфографию", ""}, {"headline", "заголовок", ""}, {"style", "тоне", "Деловой"}, {"custom", "инструкцию", "Разбей на абзацы"},
 	} {
 		t.Run(tc.agent, func(t *testing.T) {
@@ -44,7 +57,7 @@ func TestAuthorModes(t *testing.T) {
 			}
 		})
 	}
-	for _, o := range []AssistantOptions{{Agent: "other"}, {Agent: "custom", Instruction: " "}, {Agent: "custom", Instruction: strings.Repeat("😀", 1001)}, {Agent: "style", Style: "unknown"}} {
+	for _, o := range []AssistantOptions{{Agent: ""}, {Agent: "other"}, {Agent: "custom", Instruction: " "}, {Agent: "custom", Instruction: strings.Repeat("😀", 1001)}, {Agent: "style", Style: "unknown"}} {
 		if _, err := o.prompt(); err == nil {
 			t.Errorf("invalid %s accepted", o.Agent)
 		}

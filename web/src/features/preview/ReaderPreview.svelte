@@ -4,7 +4,6 @@
     PostButton,
     PostOptions,
     StudioChannel,
-    StudioUser,
     WbMessageEntity,
   } from "../../shared/types/studio";
   import PreviewTopbar, {
@@ -14,7 +13,6 @@
 
   let {
     channel = null,
-    user = null,
     text = "",
     entities = [],
     images = [],
@@ -24,7 +22,6 @@
     hostColorScheme = "light",
   }: {
     channel: StudioChannel | null;
-    user: StudioUser | null;
     text: string;
     entities: WbMessageEntity[];
     images: AttachedImage[];
@@ -40,17 +37,11 @@
     previewTheme === "auto" ? hostColorScheme : previewTheme,
   );
   const channelTitle = $derived(channel?.title || "Ваш канал");
-  const authorSignature = $derived(
-    channel?.sign_messages && user
-      ? [user.first_name, user.last_name].filter(Boolean).join(" ")
-      : "",
-  );
 </script>
 
 <div class="preview-frame" data-scheme={effectiveScheme}>
   <PreviewTopbar
     {channelTitle}
-    memberCount={channel?.member_count}
     bind:theme={previewTheme}
   />
 
@@ -59,7 +50,6 @@
 
     <PreviewPostBubble
       {channelTitle}
-      {authorSignature}
       {text}
       {entities}
       {images}

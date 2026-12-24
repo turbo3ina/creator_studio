@@ -23,12 +23,6 @@ func main() {
 		slog.Error("Задайте WBCHAT_BOT_TOKEN для запуска Студии")
 		os.Exit(1)
 	}
-	if studioURL == "" {
-		if domain := os.Getenv("RAILWAY_PUBLIC_DOMAIN"); domain != "" {
-			studioURL = "https://" + domain
-		}
-	}
-
 	if studioURL != "" {
 		u, err := url.Parse(studioURL)
 		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
@@ -52,11 +46,6 @@ func main() {
 		os.Exit(1)
 	}
 	a := &api{bot: bot, store: NewChatStore(), ai: loadAI()}
-	if err := a.store.configureChannels(os.Getenv("WBCHAT_CHANNEL_IDS")); err != nil {
-		slog.Error("Проверьте WBCHAT_CHANNEL_IDS", "err", err)
-		os.Exit(1)
-	}
-
 	if dsn := os.Getenv("DATABASE_URL"); dsn != "" {
 		if err := a.store.connectChannels(ctx, dsn, bot.id); err != nil {
 			slog.Error("Хранилище каналов недоступно", "err", err)

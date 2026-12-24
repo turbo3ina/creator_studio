@@ -19,8 +19,6 @@ export default defineConfig({
       "/chat-page.js": backendTarget,
       "/session": backendTarget,
       "/chats": backendTarget,
-      "/send": backendTarget,
-      "/publish": backendTarget,
       "/api": backendTarget,
     },
   },

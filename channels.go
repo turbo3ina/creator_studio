@@ -5,23 +5,7 @@ import (
 	"errors"
 	"sort"
 	"strconv"
-	"strings"
 )
-
-// Configured IDs are discovery hints, never authorization.
-func (s *ChatStore) configureChannels(raw string) error {
-	if strings.TrimSpace(raw) == "" {
-		return nil
-	}
-	for _, part := range strings.Split(raw, ",") {
-		id, err := strconv.ParseInt(strings.TrimSpace(part), 10, 64)
-		if err != nil || id == 0 {
-			return errors.New("ожидаются ненулевые числовые ID через запятую")
-		}
-		s.ActivateChat(id, "", "channel")
-	}
-	return nil
-}
 
 // A channel post may have no personal author. Check both identities live.
 func (b *botClient) channelAccess(ctx context.Context, id, uid int64) (bool, error) {

@@ -107,8 +107,7 @@ type wbChat struct {
 	}
 }
 type launchInfo struct {
-	AuthDate int64  `json:"auth_date"`
-	QueryID  string `json:"query_id"`
+	AuthDate int64 `json:"auth_date"`
 	User     *wbUser
 	Chat     *wbChat
 }

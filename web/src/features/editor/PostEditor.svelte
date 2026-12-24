@@ -318,9 +318,8 @@
   });
 </script>
 
-<div class="editor-stack">
 <section
-  class={["editor-card", dragOver && "drag-active", draggingButtons && "dimmed-for-dnd"]}
+  class={["editor-card", dragOver && "drag-active"]}
   aria-label="Редактор поста"
   ondragenter={(e) => {
     if (!e.dataTransfer?.types.includes("Files")) return;
@@ -333,7 +332,14 @@
     dragOver = true;
   }}
   ondragleave={(e) => {
-    if (e.currentTarget === e.target) dragOver = false;
+    if (
+      e.currentTarget === e.target ||
+      (e.relatedTarget instanceof Node &&
+        !e.currentTarget.contains(e.relatedTarget)) ||
+      e.relatedTarget === null
+    ) {
+      dragOver = false;
+    }
   }}
   ondrop={(e) => {
     e.preventDefault();
@@ -341,87 +347,90 @@
     if (e.dataTransfer?.files?.length) void addImageFiles(e.dataTransfer.files);
   }}
 >
-  <EditorToolbar
-    {editor}
-    {activeTick}
-    linkPopoverOpen={showLinkPopover}
-    onToggleLink={toggleLinkPopover}
-  />
-
-  {#if showLinkPopover}
-    <LinkPopover
-      bind:url={linkUrlInput}
-      {hasActiveLink}
-      onApply={applyLink}
-      onRemove={removeLink}
-      onCancel={() => (showLinkPopover = false)}
+  <div class={["editor-main", draggingButtons && "dimmed-for-dnd"]}>
+    <EditorToolbar
+      {editor}
+      {activeTick}
+      linkPopoverOpen={showLinkPopover}
+      onToggleLink={toggleLinkPopover}
     />
-  {/if}
 
-  <div class="editor-viewport">
-    <div bind:this={editorEl} class="editor-host" id="editor-content"></div>
-    <ScrollThumb target={editorEl} content={editor?.view.dom ?? null} />
+    {#if showLinkPopover}
+      <LinkPopover
+        bind:url={linkUrlInput}
+        {hasActiveLink}
+        onApply={applyLink}
+        onRemove={removeLink}
+        onCancel={() => (showLinkPopover = false)}
+      />
+    {/if}
+
+    <div class="editor-viewport">
+      <div bind:this={editorEl} class="editor-host" id="editor-content"></div>
+      <ScrollThumb target={editorEl} content={editor?.view.dom ?? null} />
+    </div>
+
+    <MediaAttachments bind:images {onDirty} />
+
+    {#if lastAdaptation}
+      <div class="adapt-strip">
+        <span class="adapt-text">{lastAdaptation.title}</span>
+        <div class="adapt-actions">
+          <button type="button" class="adapt-link" onclick={onOpenDiff}
+            >Сравнить</button
+          >
+          <button
+            type="button"
+            class="adapt-close"
+            onclick={onDismissAdaptation}
+            aria-label="Скрыть"
+          >
+            ✕
+          </button>
+        </div>
+      </div>
+    {/if}
+
+    <input
+      bind:this={fileInputEl}
+      type="file"
+      accept="image/*"
+      multiple
+      class="sr-input"
+      onchange={() => {
+        if (fileInputEl?.files?.length) {
+          void addImageFiles(fileInputEl.files);
+          fileInputEl.value = "";
+        }
+      }}
+    />
+
+    <EditorFooter
+      utf16Len={text.length}
+      imagesCount={images.length}
+      {autosaving}
+      {draftSavedText}
+      onPickFiles={() => fileInputEl?.click()}
+      {onOpenAi}
+    />
   </div>
 
-  <MediaAttachments bind:images {onDirty} />
-
-  {#if lastAdaptation}
-    <div class="adapt-strip">
-      <span class="adapt-text">{lastAdaptation.title}</span>
-      <div class="adapt-actions">
-        <button type="button" class="adapt-link" onclick={onOpenDiff}
-          >Сравнить</button
-        >
-        <button
-          type="button"
-          class="adapt-close"
-          onclick={onDismissAdaptation}
-          aria-label="Скрыть"
-        >
-          ✕
-        </button>
-      </div>
-    </div>
-  {/if}
-
-  <input
-    bind:this={fileInputEl}
-    type="file"
-    accept="image/*"
-    multiple
-    class="sr-input"
-    onchange={() => {
-      if (fileInputEl?.files?.length) {
-        void addImageFiles(fileInputEl.files);
-        fileInputEl.value = "";
-      }
-    }}
-  />
-
-  <EditorFooter
-    utf16Len={text.length}
-    imagesCount={images.length}
-    {autosaving}
-    {draftSavedText}
-    onPickFiles={() => fileInputEl?.click()}
-    {onOpenAi}
-  />
+  <div class="editor-buttons-section">
+    <PostButtonsZone
+      bind:rows={buttonRows}
+      bind:isDragging={draggingButtons}
+      disabledByAlbum={images.length >= 2}
+      onAddNewRow={openNewRowButtonSheet}
+      onAddToRow={openAddToRowSheet}
+      onEdit={openEditButtonSheet}
+      onChange={handleChangeButtonRows}
+    />
+  </div>
 
   {#if dragOver}
     <div class="drop-overlay">Отпустите, чтобы прикрепить</div>
   {/if}
 </section>
-
-<PostButtonsZone
-  bind:rows={buttonRows}
-  bind:isDragging={draggingButtons}
-  disabledByAlbum={images.length >= 2}
-  onAddNewRow={openNewRowButtonSheet}
-  onAddToRow={openAddToRowSheet}
-  onEdit={openEditButtonSheet}
-  onChange={handleChangeButtonRows}
-/>
-</div>
 
 <CtaButtonSheet
   bind:open={ctaSheetOpen}
@@ -431,17 +440,6 @@
 />
 
 <style>
-  .editor-stack {
-    flex: 1;
-    min-height: min-content;
-    min-width: 0;
-    width: 100%;
-    max-width: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
   .editor-card {
     position: relative;
     flex: 1;
@@ -455,21 +453,36 @@
     border: 1px solid var(--wb-sep);
     border-radius: var(--wb-radius-lg);
     overflow: hidden;
-    transition: opacity 0.18s ease;
-  }
-
-  .editor-card.dimmed-for-dnd {
-    opacity: 0.48;
-    pointer-events: none;
-    user-select: none;
   }
 
   .editor-card.drag-active {
     border-color: var(--wb-accent);
   }
 
-  .editor-card > :global(:not(.editor-viewport)) {
+  .editor-main {
+    flex: 1;
+    min-height: min-content;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+    transition: opacity 0.18s ease;
+  }
+
+  .editor-main.dimmed-for-dnd {
+    opacity: 0.48;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .editor-main > :global(:not(.editor-viewport)) {
     flex-shrink: 0;
+  }
+
+  .editor-buttons-section {
+    flex-shrink: 0;
+    border-top: 1px solid var(--wb-sep);
   }
 
   .editor-viewport {

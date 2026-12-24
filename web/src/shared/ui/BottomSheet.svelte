@@ -3,9 +3,10 @@
   import { Drawer } from "vaul-svelte";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import X from "@lucide/svelte/icons/x";
+  import { getChatPage } from "../wb-chat/chatPage";
   import { overlayStack } from "./overlayStack.svelte";
 
-  const MOBILE_QUERY = "(max-width: 819px)";
+  const MOBILE_QUERY = "(max-width: 819px) and (pointer: coarse)";
 
   let {
     open = $bindable(false),
@@ -28,6 +29,7 @@
   } = $props();
 
   const titleId = `bs-title-${Math.random().toString(36).slice(2, 9)}`;
+  const hasNativeBack = Boolean(getChatPage()?.BackButton?.show && getChatPage()?.BackButton?.onClick);
 
   let isMobile = $state(
     typeof window !== "undefined" && typeof window.matchMedia === "function"
@@ -83,10 +85,12 @@
       aria-modal="true"
       aria-labelledby={titleId}
     >
-      <header class="bs-page-head">
-        <button type="button" class="bs-page-back" onclick={close} aria-label="Назад">
-          <ArrowLeft size={20} strokeWidth={2} />
-        </button>
+      <header class={["bs-page-head", hasNativeBack && "no-back"]}>
+        {#if !hasNativeBack}
+          <button type="button" class="bs-page-back" onclick={close} aria-label="Назад">
+            <ArrowLeft size={20} strokeWidth={2} />
+          </button>
+        {/if}
         <div class="bs-head-text">
           <h2 id={titleId} class="bs-page-title">{title}</h2>
           {#if subtitle}
@@ -190,6 +194,11 @@
     border-bottom: 1px solid var(--wb-sep);
     flex-shrink: 0;
     background: var(--wb-surface);
+  }
+
+  .bs-page-head.no-back {
+    min-height: 48px;
+    padding: 12px 16px;
   }
 
   .bs-page-back {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Check from "@lucide/svelte/icons/check";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Copy from "@lucide/svelte/icons/copy";
   import BottomSheet from "../../../shared/ui/BottomSheet.svelte";
@@ -67,6 +68,10 @@
 
   const activeModeHint = $derived(
     CTA_MODES.find((m) => m.id === ctaMode)?.hint || "",
+  );
+
+  const activeStyleLabel = $derived(
+    CTA_STYLES.find((st) => st.id === (ctaStyle || ""))?.label || "Обычная",
   );
 
   function handleSave(ev: SubmitEvent) {
@@ -207,16 +212,34 @@
     {/if}
 
     <div class="field-group">
-      <span>Стиль</span>
+      <span class="field-label-row">
+        <span>Стиль</span>
+        <span class="field-counter">{activeStyleLabel}</span>
+      </span>
       <div class="style-pills" role="group" aria-label="Стиль кнопки">
         {#each CTA_STYLES as st (st.id)}
           <button
             type="button"
             aria-pressed={(ctaStyle || "") === st.id}
-            class={["sp-btn", (ctaStyle || "") === st.id && "active"]}
+            aria-label={st.label}
+            title={st.label}
+            class={[
+              "sp-btn",
+              st.id ? `st-${st.id}` : "st-default",
+              (ctaStyle || "") === st.id && "active",
+            ]}
             onclick={() => (ctaStyle = st.id)}
           >
-            {st.label}
+            {#if (ctaStyle || "") === st.id}
+              <Check size={16} strokeWidth={2.5} />
+            {:else}
+              <span class="sp-mini-bar" aria-hidden="true"></span>
+              {#if ctaMode === "copy_text"}
+                <Copy size={12} strokeWidth={2.2} />
+              {:else}
+                <ExternalLink size={12} strokeWidth={2.2} />
+              {/if}
+            {/if}
           </button>
         {/each}
       </div>
@@ -339,33 +362,81 @@
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     width: 100%;
-    gap: 4px;
+    gap: 8px;
+    padding: 2px;
   }
 
   .sp-btn {
+    --sp-ring: var(--wb-accent);
     min-height: 40px;
     min-width: 0;
-    border: 1px solid var(--wb-sep);
-    background: var(--wb-surface);
-    color: var(--wb-polish-muted);
-    padding: 6px 2px;
-    border-radius: 8px;
-    font-size: 13px;
-    font-weight: 600;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 6px 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
     cursor: pointer;
+    transition:
+      transform 120ms ease,
+      box-shadow 140ms ease,
+      filter 140ms ease;
   }
 
-  @media (max-width: 319px) {
-    .sp-btn { font-size: 12px; }
+  .sp-btn.st-primary {
+    --sp-ring: var(--wb-accent);
+    background: var(--wb-accent);
+    color: var(--wb-accent-text);
   }
-  @media (max-width: 280px) {
-    .style-pills { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  .sp-btn.st-success {
+    --sp-ring: var(--wb-success);
+    background: var(--wb-success);
+    color: #fff;
+  }
+
+  .sp-btn.st-danger {
+    --sp-ring: var(--wb-danger);
+    background: var(--wb-danger);
+    color: #fff;
+  }
+
+  .sp-btn.st-default {
+    --sp-ring: var(--wb-accent);
+    border-color: var(--wb-sep);
+    background: var(--wb-bg);
+    color: var(--wb-accent);
+  }
+
+  .sp-mini-bar {
+    width: 24px;
+    height: 4px;
+    border-radius: 99px;
+    background: currentColor;
+    opacity: 0.72;
   }
 
   .sp-btn.active {
-    border-color: var(--wb-accent);
-    background: color-mix(in srgb, var(--wb-accent) 14%, var(--wb-surface));
-    color: var(--wb-accent);
+    box-shadow:
+      0 0 0 2px var(--wb-surface),
+      0 0 0 4px var(--sp-ring);
+  }
+
+  .sp-btn:active {
+    transform: scale(0.97);
+  }
+
+  @media (any-hover: hover) {
+    .sp-btn:hover {
+      filter: brightness(1.07);
+    }
+  }
+
+  @media (max-width: 280px) {
+    .style-pills {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 
   .live-preview-wrap {

@@ -1,0 +1,77 @@
+/* Shared CTA button styles reused by PreviewPostBubble and PostButtonsZone */
+.wb-post-btn-row {
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+  min-width: 0;
+}
+
+.wb-post-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 10px 10px;
+  border-radius: 11px;
+  background: var(--pv-bubble, var(--wb-surface));
+  border: 1px solid var(--pv-border, var(--wb-sep));
+  color: var(--pv-accent, var(--wb-accent));
+  font-weight: 600;
+  font-size: 13.5px;
+  line-height: 1.35;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.wb-post-btn-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-post-btn-ico {
+  flex-shrink: 0;
+}
+
+.wb-post-btn.st-primary {
+  background: var(--wb-accent);
+  color: var(--wb-accent-text);
+  border-color: transparent;
+}
+
+.wb-post-btn.st-success {
+  background: var(--wb-success);
+  color: #fff;
+  border-color: transparent;
+}
+
+.wb-post-btn.st-danger {
+  background: var(--wb-danger);
+  color: #fff;
+  border-color: transparent;
+}
+
+.wb-post-btn-row.dense .wb-post-btn,
+.wb-post-btn.is-dense {
+  padding: 10px 6px;
+  font-size: 12.5px;
+  gap: 4px;
+}
+
+@media (max-width: 360px) {
+  .wb-post-btn-row.dense {
+    gap: 3px;
+  }
+
+  .wb-post-btn-row.full .wb-post-btn {
+    padding: 10px 4px;
+    font-size: 12px;
+  }
+
+  .wb-post-btn-row.full .wb-post-btn .wb-post-btn-ico {
+    display: none;
+  }
+}

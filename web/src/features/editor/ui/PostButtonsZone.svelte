@@ -3,9 +3,9 @@
   import { flip } from "svelte/animate";
   import { cubicOut } from "svelte/easing";
   import GripVertical from "@lucide/svelte/icons/grip-vertical";
-  import ExternalLink from "@lucide/svelte/icons/external-link";
-  import Copy from "@lucide/svelte/icons/copy";
   import Plus from "@lucide/svelte/icons/plus";
+  import PostButtonIcon from "../../../shared/ui/PostButtonIcon.svelte";
+  import "../../../shared/styles/postButtons.css";
   import {
     countButtons,
     MAX_BUTTONS_PER_ROW,
@@ -117,7 +117,9 @@
   });
 
   const showRowHandles = $derived(rows.length > 1);
-  const showInlineGrip = $derived(rows.length === 1 && canDragButtons);
+  const showInlineGrip = $derived(
+    rows.length === 1 && rows[0].items.length < 3 && canDragButtons,
+  );
 
   const mergeTargetRowId = $derived(
     dragKind === "button" && dropTarget.kind === "merge-row"
@@ -197,8 +199,8 @@
       sourceRowEl;
     const itemsRect = refItemsEl.getBoundingClientRect();
 
-    let rowHeight = itemsRect.height || 38;
-    let rowGap = 6;
+    let rowHeight = itemsRect.height || 40;
+    let rowGap = 5;
     if (rowEls.length >= 2) {
       const r0 = rowEls[0].getBoundingClientRect();
       const r1 = rowEls[1].getBoundingClientRect();
@@ -791,8 +793,12 @@
   });
 </script>
 
-<div
-  class={["buttons-zone", dragKind !== "none" && "is-dragging"]}
+<section
+  class={[
+    "buttons-zone",
+    displayRows.length > 0 && "has-rows",
+    dragKind !== "none" && "is-dragging",
+  ]}
   aria-label="Кнопки под постом"
 >
   {#if displayRows.length > 0}
@@ -822,12 +828,13 @@
               onpointerdown={(e) => handleRowHandlePointerDown(e, row, rowIdx)}
               ontouchstart={(e) => handleRowHandleTouchStart(e, row, rowIdx)}
             >
-              <GripVertical size={15} strokeWidth={2} />
+              <GripVertical size={15} strokeWidth={2} aria-hidden="true" />
             </div>
           {/if}
 
           <div
             class={[
+              "wb-post-btn-row",
               "row-items",
               row.items.length >= 3 && "dense",
               row.items.length >= MAX_BUTTONS_PER_ROW && "full",
@@ -838,6 +845,7 @@
               <button
                 type="button"
                 class={[
+                  "wb-post-btn",
                   "btn-card",
                   btn.style ? `st-${btn.style}` : "",
                   canDragButtons && "is-draggable",
@@ -857,14 +865,10 @@
                 onclick={(e) => handleButtonClick(e, btn)}
               >
                 {#if showInlineGrip}
-                  <GripVertical size={13} strokeWidth={2} class="btn-grip" />
+                  <GripVertical size={13} strokeWidth={2} class="btn-grip" aria-hidden="true" />
                 {/if}
-                <span class="btn-label">{btn.text}</span>
-                {#if btn.mode === "copy_text"}
-                  <Copy size={12} strokeWidth={2} class="btn-ico" />
-                {:else}
-                  <ExternalLink size={12} strokeWidth={2} class="btn-ico" />
-                {/if}
+                <span class="wb-post-btn-text">{btn.text}</span>
+                <PostButtonIcon mode={btn.mode} />
               </button>
             {/each}
           </div>
@@ -879,7 +883,7 @@
               title="Добавить кнопку рядом в этот ряд"
               aria-label="Добавить кнопку в этот ряд"
             >
-              <Plus size={16} strokeWidth={2.1} />
+              <Plus size={16} strokeWidth={2.1} aria-hidden="true" />
             </button>
           {/if}
         </div>
@@ -906,18 +910,19 @@
       </span>
     {:else}
       <button type="button" class="btn-placeholder" onclick={onAddNewRow}>
-        <Plus size={15} strokeWidth={2.2} />
+        <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
         <span>Добавить кнопку</span>
       </button>
     {/if}
   </div>
-</div>
+</section>
 
 {#if dragKind === "button" && dragBtn}
   <div
     bind:this={ghostEl}
     class={[
       "drag-ghost",
+      "wb-post-btn",
       "btn-card",
       dragBtn.style ? `st-${dragBtn.style}` : "",
       dragIsDense && "is-dense",
@@ -926,30 +931,35 @@
     aria-hidden="true"
   >
     {#if showInlineGrip}
-      <GripVertical size={13} strokeWidth={2} class="btn-grip" />
+      <GripVertical size={13} strokeWidth={2} class="btn-grip" aria-hidden="true" />
     {/if}
-    <span class="btn-label">{dragBtn.text}</span>
-    {#if dragBtn.mode === "copy_text"}
-      <Copy size={12} strokeWidth={2} class="btn-ico" />
-    {:else}
-      <ExternalLink size={12} strokeWidth={2} class="btn-ico" />
-    {/if}
+    <span class="wb-post-btn-text">{dragBtn.text}</span>
+    <PostButtonIcon mode={dragBtn.mode} />
   </div>
 {:else if dragKind === "row" && dragRow}
   <div
     bind:this={ghostEl}
-    class={["drag-ghost", "drag-ghost-row", dragIsDense && "is-dense"]}
+    class={[
+      "drag-ghost",
+      "drag-ghost-row",
+      "wb-post-btn-row",
+      dragIsDense && "dense",
+      dragRow.items.length >= MAX_BUTTONS_PER_ROW && "full",
+    ]}
     style={`width:${ghostWidth}px;height:${ghostHeight}px;`}
     aria-hidden="true"
   >
     {#each dragRow.items as item (item.id)}
-      <div class={["btn-card", item.style ? `st-${item.style}` : "", dragIsDense && "is-dense"]}>
-        <span class="btn-label">{item.text}</span>
-        {#if item.mode === "copy_text"}
-          <Copy size={12} strokeWidth={2} class="btn-ico" />
-        {:else}
-          <ExternalLink size={12} strokeWidth={2} class="btn-ico" />
-        {/if}
+      <div
+        class={[
+          "wb-post-btn",
+          "btn-card",
+          item.style ? `st-${item.style}` : "",
+          dragIsDense && "is-dense",
+        ]}
+      >
+        <span class="wb-post-btn-text">{item.text}</span>
+        <PostButtonIcon mode={item.mode} />
       </div>
     {/each}
   </div>
@@ -959,8 +969,13 @@
   .buttons-zone {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 5px;
     flex-shrink: 0;
+    padding: 4px 8px;
+  }
+
+  .buttons-zone.has-rows {
+    padding: 8px 8px 4px;
   }
 
   .buttons-zone.is-dragging {
@@ -971,7 +986,9 @@
   .rows-list {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 5px;
+    padding: 4px;
+    margin: -4px;
     max-height: min(240px, calc(var(--studio-viewport-height, 100dvh) * 0.34));
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -1027,10 +1044,7 @@
   .row-items {
     flex: 1;
     min-width: 0;
-    min-height: 38px;
-    display: flex;
-    align-items: stretch;
-    gap: 5px;
+    min-height: 40px;
     border-radius: 11px;
     transition: background 0.14s ease;
   }
@@ -1041,44 +1055,10 @@
 
   .btn-card {
     position: relative;
-    flex: 1 1 0;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    min-height: 38px;
-    padding: 8px 12px;
-    border-radius: 11px;
-    border: 1px solid var(--wb-sep);
-    background: var(--wb-surface);
-    color: var(--wb-text);
-    font-size: 13px;
-    font-weight: 600;
     overflow: hidden;
-    cursor: pointer;
     user-select: none;
     -webkit-touch-callout: none;
-  }
-
-  .row-items.dense .btn-card,
-  .btn-card.is-dense {
-    padding: 8px 6px;
-    font-size: 12.5px;
-    gap: 4px;
-  }
-
-  @media (max-width: 360px) {
-    .row-items.dense {
-      gap: 3px;
-    }
-    .row-items.full .btn-card {
-      padding: 8px 4px;
-      font-size: 12px;
-    }
-    .row-items.full .btn-card :global(.btn-ico) {
-      display: none;
-    }
+    transition: filter 0.12s ease;
   }
 
   .btn-card.is-draggable {
@@ -1087,24 +1067,6 @@
 
   .btn-card.is-draggable:active {
     cursor: grabbing;
-  }
-
-  .btn-card.st-primary {
-    border-color: color-mix(in srgb, var(--wb-accent) 34%, transparent);
-    background: color-mix(in srgb, var(--wb-accent) 12%, var(--wb-surface));
-    color: var(--wb-accent);
-  }
-
-  .btn-card.st-success {
-    border-color: color-mix(in srgb, var(--wb-success) 34%, transparent);
-    background: color-mix(in srgb, var(--wb-success) 12%, var(--wb-surface));
-    color: var(--wb-success);
-  }
-
-  .btn-card.st-danger {
-    border-color: color-mix(in srgb, var(--wb-danger) 34%, transparent);
-    background: color-mix(in srgb, var(--wb-danger) 12%, var(--wb-surface));
-    color: var(--wb-danger);
   }
 
   .btn-card.is-placeholder {
@@ -1118,25 +1080,14 @@
     visibility: hidden;
   }
 
-  .btn-label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .btn-card :global(.btn-ico) {
-    flex-shrink: 0;
-    opacity: 0.85;
-  }
-
   .btn-card :global(.btn-grip) {
     flex-shrink: 0;
-    opacity: 0.45;
+    opacity: 0.55;
   }
 
   .row-add-btn {
     width: 30px;
-    min-height: 38px;
+    min-height: 40px;
     flex-shrink: 0;
     border: 0;
     border-radius: 9px;
@@ -1147,6 +1098,7 @@
     cursor: pointer;
     transition:
       color 0.14s ease,
+      background 0.14s ease,
       opacity 0.14s ease,
       transform 0.12s ease;
   }
@@ -1185,7 +1137,7 @@
     width: 100%;
     min-height: 36px;
     border: 0;
-    border-radius: 10px;
+    border-radius: 9px;
     background: transparent;
     color: var(--wb-muted);
     font-size: 13.5px;
@@ -1196,7 +1148,9 @@
     gap: 6px;
     padding: 6px 12px;
     cursor: pointer;
-    transition: color 0.14s ease;
+    transition:
+      color 0.14s ease,
+      background 0.14s ease;
   }
 
   @media (any-hover: hover) {
@@ -1206,9 +1160,24 @@
       background: color-mix(in srgb, var(--wb-text) 6%, transparent);
     }
 
-    .row-add-btn:hover,
+    .row-add-btn:hover {
+      color: var(--wb-accent);
+      background: color-mix(in srgb, var(--wb-accent) 8%, transparent);
+    }
+
     .btn-placeholder:hover {
       color: var(--wb-accent);
+      background: color-mix(in srgb, var(--wb-accent) 6%, transparent);
+    }
+
+    .btn-card:not(.is-placeholder):hover {
+      filter: brightness(0.96);
+    }
+  }
+
+  @media (any-hover: hover) and (prefers-color-scheme: dark) {
+    .btn-card:not(.is-placeholder):hover {
+      filter: brightness(1.08);
     }
   }
 

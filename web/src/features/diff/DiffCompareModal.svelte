@@ -159,7 +159,7 @@
     overflow: hidden;
   }
 
-  @media (max-width: 819px) {
+  @media (max-width: 819px) and (pointer: coarse) {
     .diff-backdrop {
       padding: 0;
       background: var(--wb-surface);

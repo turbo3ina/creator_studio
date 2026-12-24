@@ -23,6 +23,14 @@ html[data-studio-keyboard-open] {
   --studio-safe-bottom: 0px;
 }
 
+/* iOS keyboard: vertical drags are clamped by the viewport scroll guard.
+   Preserve horizontal gestures and pinch zoom. */
+html[data-studio-keyboard-scroll-lock],
+html[data-studio-keyboard-scroll-lock] :is(body, .pane-editor, .editor-host, .bs-body, .rows-list, .overlay-scroll-viewport, textarea) {
+  touch-action: pan-x pinch-zoom;
+  overscroll-behavior-y: none;
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --wb-bg: var(--chat-theme-bg-color, #16141b);

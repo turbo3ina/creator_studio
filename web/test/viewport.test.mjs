@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { viewportBounds, installViewport } from "../src/shared/wb-chat/viewport.ts";
+import { viewportBounds, installViewport, scrollWithinPage } from "../src/shared/wb-chat/viewport.ts";
 
 test("viewportBounds computes visible area, offsets, and keyboardOpen across platforms", () => {
   assert.deepEqual(viewportBounds(852, 450, 0), {
@@ -72,6 +72,7 @@ test("installViewport syncs visualViewport CSS vars regardless of platform and s
   const fakeWin = {
     innerHeight: 844,
     innerWidth: 393,
+    navigator: { userAgent: "iPhone", platform: "iPhone", maxTouchPoints: 5 },
     matchMedia: () => ({ matches: true }),
     visualViewport,
     requestAnimationFrame: (cb) => {
@@ -102,6 +103,7 @@ test("installViewport syncs visualViewport CSS vars regardless of platform and s
   assert.equal(props.get("--studio-viewport-top"), "0px");
   assert.equal(props.get("--studio-viewport-bottom"), "0px");
   assert.equal(attrs.has("data-studio-keyboard-open"), false);
+  assert.equal((listeners.get("doc:touchmove") || []).length, 0);
 
   // Simulate software keyboard opening (e.g. Android resizes-visual or iOS WebKit).
   visualViewport.height = 490;
@@ -114,12 +116,18 @@ test("installViewport syncs visualViewport CSS vars regardless of platform and s
   assert.equal(props.get("--studio-viewport-bottom"), "314px");
   assert.equal(attrs.has("data-studio-keyboard-open"), true);
 
+  assert.equal(attrs.has("data-studio-keyboard-scroll-lock"), true);
+  assert.equal((listeners.get("doc:touchmove") || []).length, 1);
+
   // Pinch-zoom should not reflow the viewport CSS vars.
   visualViewport.scale = 1.5;
   visualViewport.height = 300;
   emit("vv", "resize");
   if (rafCb) rafCb();
   assert.equal(props.get("--studio-viewport-height"), "490px");
+
+  assert.equal(attrs.has("data-studio-keyboard-scroll-lock"), false);
+  assert.equal((listeners.get("doc:touchmove") || []).length, 0);
 
   // A native WebView can shrink both layout and visual viewport together.
   visualViewport.scale = 1;
@@ -149,6 +157,9 @@ test("installViewport syncs visualViewport CSS vars regardless of platform and s
   rafCb();
   assert.equal(attrs.has("data-studio-keyboard-open"), false);
 
+  assert.equal(attrs.has("data-studio-keyboard-scroll-lock"), false);
+  assert.equal((listeners.get("doc:touchmove") || []).length, 0);
+
   // Resizing or rotating without editing is not a keyboard.
   fakeWin.innerWidth = 844;
   fakeWin.innerHeight = visualViewport.height = 393;
@@ -159,4 +170,42 @@ test("installViewport syncs visualViewport CSS vars regardless of platform and s
   teardown();
   assert.equal((listeners.get("vv:resize") || []).length, 0);
   assert.equal((listeners.get("doc:focusin") || []).length, 0);
+  assert.equal((listeners.get("doc:touchmove") || []).length, 0);
+
+  // Android retains native scrolling even while the layout viewport shrinks.
+  fakeWin.navigator = { userAgent: "Android", platform: "Linux", maxTouchPoints: 5 };
+  fakeWin.document.activeElement = { matches: () => true };
+  const cleanAndroid = installViewport(fakeWin);
+  fakeWin.innerHeight = visualViewport.height = 200;
+  emit("win", "resize");
+  rafCb();
+  assert.equal(attrs.has("data-studio-keyboard-open"), true);
+  assert.equal(attrs.has("data-studio-keyboard-scroll-lock"), false);
+  assert.equal((listeners.get("doc:touchmove") || []).length, 0);
+  cleanAndroid();
+});
+
+
+test("keyboard drag is clamped inside nested scroll regions, never the document", () => {
+  const root = { scrollHeight: 1000, clientHeight: 400, scrollTop: 0, overflowY: "auto" };
+  const body = { ...root, parentElement: root };
+  const outer = { scrollHeight: 500, clientHeight: 200, scrollTop: 100, overflowY: "auto", parentElement: body };
+  const inner = { scrollHeight: 300, clientHeight: 200, scrollTop: 50, overflowY: "auto", parentElement: outer };
+  const input = { scrollHeight: 40, clientHeight: 40, scrollTop: 0, overflowY: "hidden", parentElement: inner };
+  const win = { document: { body, documentElement: root }, getComputedStyle: el => el };
+
+  scrollWithinPage(win, input, 20);
+  assert.equal(inner.scrollTop, 70);
+  assert.equal(outer.scrollTop, 100);
+  scrollWithinPage(win, input, 500);
+  assert.equal(inner.scrollTop, 100);
+  assert.equal(outer.scrollTop, 300);
+  assert.equal(body.scrollTop, 0);
+  assert.equal(root.scrollTop, 0);
+
+  scrollWithinPage(win, input, -500);
+  assert.equal(inner.scrollTop, 0);
+  assert.equal(outer.scrollTop, 0);
+  assert.equal(body.scrollTop, 0);
+  assert.equal(root.scrollTop, 0);
 });

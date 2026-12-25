@@ -25,9 +25,10 @@
   import { StudioStore } from "./model/studioStore.svelte";
   import { createHostBridge } from "./model/useHostBridge.svelte";
   import { moveAttachedImage } from "../shared/lib/imageReorder";
+  import { keyboardVisible } from "../shared/wb-chat/viewport";
 
   const studio = new StudioStore();
-  const hostBridge = createHostBridge(studio);
+  const hostBridge = createHostBridge(studio, () => $keyboardVisible);
 
   let onboardingStep = $state<OnboardingStep>("connect");
   let onboardingConnectAsSheet = $state(true);
@@ -127,7 +128,6 @@
     draftsCount={studio.drafts.items.length}
     libraryOpen={studio.activeTab === "library"}
     tourActive={studio.onboardingOpen && !studio.onboardingSheetOpen}
-    compact={studio.activeTab !== "editor"}
     bind:modalOpen={studio.channelPickerOpen}
     onToggle={(id) => studio.selectChannel(id)}
     onCloseModal={() => studio.finishChannelPick()}
@@ -219,7 +219,7 @@
       </div>
     </div>
 
-    {#if (!window.ChatPage?.MainButton?.onClick || !window.ChatPage?.MainButton?.setParams) && !studio.channelPickerOpen && !studio.ctaSheetOpen}
+    {#if !$keyboardVisible && (!window.ChatPage?.MainButton?.onClick || !window.ChatPage?.MainButton?.setParams) && !studio.channelPickerOpen && !studio.ctaSheetOpen}
       <div class="bottom-cta-stack">
         <button
           type="button"
@@ -352,6 +352,17 @@
     padding-bottom: 6px;
   }
 
+  /* WebKit can pan its native scroll view without changing document.scrollTop.
+     Anchor the single shell to document coordinates, not a second fixed viewport. */
+  :global(html[data-studio-keyboard-scroll-lock]) .studio-shell {
+    position: absolute;
+    top: var(--studio-viewport-page-top, 0px);
+  }
+
+  :global(html[data-studio-static-keyboard]) .studio-shell {
+    overflow: clip;
+  }
+
   .studio-workspace {
     flex: 1;
     min-width: 0;
@@ -409,10 +420,6 @@
     position: sticky;
     bottom: 10px;
     z-index: 20;
-  }
-
-  :global(html[data-studio-keyboard-open]) .bottom-cta-stack {
-    bottom: 0;
   }
 
   .standalone-publish-btn {

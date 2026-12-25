@@ -26,7 +26,7 @@ html[data-studio-keyboard-open] {
 /* iOS keyboard: vertical drags are clamped by the viewport scroll guard.
    Preserve horizontal gestures and pinch zoom. */
 html[data-studio-keyboard-scroll-lock],
-html[data-studio-keyboard-scroll-lock] :is(body, .pane-editor, .editor-host, .bs-body, .rows-list, .overlay-scroll-viewport, textarea) {
+html[data-studio-keyboard-scroll-lock] :is(body, .studio-shell, .bs-page, .pane-editor, .editor-host, .bs-body, .rows-list, .overlay-scroll-viewport, textarea) {
   touch-action: pan-x pinch-zoom;
   overscroll-behavior-y: none;
 }

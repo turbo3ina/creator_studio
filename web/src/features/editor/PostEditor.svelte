@@ -455,6 +455,13 @@
     overflow: hidden;
   }
 
+  :global(html[data-studio-keyboard-open]) .editor-card :global(.editor-bar),
+  :global(html[data-studio-keyboard-open]) .editor-card :global(.media-zone),
+  :global(html[data-studio-keyboard-open]) .adapt-strip,
+  :global(html[data-studio-keyboard-open]) .editor-buttons-section {
+    display: none;
+  }
+
   .editor-card.drag-active {
     border-color: var(--wb-accent);
   }

@@ -3,6 +3,7 @@
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Copy from "@lucide/svelte/icons/copy";
   import BottomSheet from "../../../shared/ui/BottomSheet.svelte";
+  import { keyboardVisible } from "../../../shared/wb-chat/viewport";
   import { createButtonId } from "../../../shared/lib/postButtons";
   import { isSafeHttpUrl } from "../../../shared/wb-chat/serializer";
   import { normalizeUrlField, normalizeUrlInput } from "../../../shared/wb-chat/urlInput";
@@ -76,6 +77,7 @@
 
   function handleSave(ev: SubmitEvent) {
     ev.preventDefault();
+    if ($keyboardVisible) return;
     const t = ctaText.trim();
     if (!t) {
       errorMsg = "Введите текст кнопки";
@@ -167,6 +169,7 @@
       <span>Текст кнопки</span>
       <input
         type="text"
+        data-studio-static-input
         class="field"
         maxlength="64"
         bind:value={ctaText}
@@ -182,6 +185,7 @@
         <span>Ссылка (URL)</span>
         <input
           type="text"
+          data-studio-static-input
           inputmode="url"
           autocapitalize="off"
           spellcheck={false}
@@ -202,6 +206,7 @@
         </span>
         <input
           type="text"
+          data-studio-static-input
           class="field"
           maxlength={MAX_COPY_TEXT}
           bind:value={ctaCopyText}
@@ -211,7 +216,7 @@
       </label>
     {/if}
 
-    <div class="field-group">
+    <div class="field-group style-group">
       <span class="field-label-row">
         <span>Стиль</span>
         <span class="field-counter">{activeStyleLabel}</span>
@@ -228,7 +233,10 @@
               st.id ? `st-${st.id}` : "st-default",
               (ctaStyle || "") === st.id && "active",
             ]}
-            onclick={() => (ctaStyle = st.id)}
+            onpointerdown={(event) => {
+            if ($keyboardVisible) event.preventDefault();
+          }}
+          onclick={() => (ctaStyle = st.id)}
           >
             {#if (ctaStyle || "") === st.id}
               <Check size={16} strokeWidth={2.5} />
@@ -245,45 +253,111 @@
       </div>
     </div>
 
-    <div class="live-preview-wrap" aria-hidden="true">
-      <div class={["live-preview-btn", ctaStyle ? `st-${ctaStyle}` : ""]}>
-        <span class="live-preview-text">
-          {ctaText.trim() || (ctaMode === "copy_text" ? "Скопировать промокод" : "Текст кнопки")}
-        </span>
-        {#if ctaMode === "copy_text"}
-          <Copy size={13} strokeWidth={2} />
-        {:else}
-          <ExternalLink size={13} strokeWidth={2} />
-        {/if}
-      </div>
-    </div>
+    {#if !$keyboardVisible}
+      {@render preview()}
 
-    {#if errorMsg}
-      <div class="err-note" role="alert">{errorMsg}</div>
-    {/if}
-
-    <div class="actions">
-      {#if editingButton}
-        <button type="button" class="btn-del" onclick={handleRemove}>
-          Удалить
-        </button>
-      {:else}
-        <button type="button" class="btn-sec" onclick={() => (open = false)}>
-          Отмена
-        </button>
+      {#if errorMsg}
+        <div class="err-note" role="alert">{errorMsg}</div>
       {/if}
-      <button type="submit" class="btn-pri" disabled={!canSubmit}>
-        {editingButton ? "Сохранить" : "Добавить кнопку"}
-      </button>
-    </div>
+
+      <div class="actions">
+        {#if editingButton}
+          <button type="button" class="btn-del" onclick={handleRemove}>
+            Удалить
+          </button>
+        {:else}
+          <button type="button" class="btn-sec" onclick={() => (open = false)}>
+            Отмена
+          </button>
+        {/if}
+        <button type="submit" class="btn-pri" disabled={!canSubmit}>
+          {editingButton ? "Сохранить" : "Добавить кнопку"}
+        </button>
+      </div>
+    {/if}
   </form>
+  {#snippet footer()}
+    {#if $keyboardVisible}
+      {@render preview()}
+    {/if}
+  {/snippet}
 </BottomSheet>
+
+{#snippet preview()}
+  <div class="live-preview-wrap" aria-hidden="true">
+    <div class={["live-preview-btn", ctaStyle ? `st-${ctaStyle}` : ""]}>
+      <span class="live-preview-text">
+        {ctaText.trim() || (ctaMode === "copy_text" ? "Скопировать промокод" : "Текст кнопки")}
+      </span>
+      {#if ctaMode === "copy_text"}
+        <Copy size={13} strokeWidth={2} />
+      {:else}
+        <ExternalLink size={13} strokeWidth={2} />
+      {/if}
+    </div>
+  </div>
+{/snippet}
 
 <style>
   .cta-form {
     display: flex;
     flex-direction: column;
     gap: 12px;
+  }
+
+  /* shortcut: reserve enough space for both inputs and preview on tall
+     portrait iPhones even when the host reports a double-shrunk viewport. */
+  @media (pointer: coarse) and (min-device-height: 810px) and (max-device-width: 480px) {
+    :global(html[data-studio-static-keyboard] .studio-shell:has(.bs-page .cta-form)) {
+      min-height: 320px;
+    }
+  }
+
+  @media (pointer: coarse) and (min-device-height: 840px) and (max-device-width: 480px) {
+    :global(html[data-studio-static-keyboard] .studio-shell:has(.bs-page .cta-form)) {
+      min-height: 336px;
+    }
+  }
+
+  @media (pointer: coarse) {
+    :global(html[data-studio-static-keyboard] .bs-page:has(.cta-form) .bs-page-head) {
+      min-height: 40px;
+      padding-block: 8px;
+    }
+
+    :global(html[data-studio-keyboard-open] .bs-page.polished-ui.lower-actions:has(.cta-form)) {
+      container: cta-page / size;
+      overflow: clip;
+      animation: none;
+    }
+
+    :global(html[data-studio-keyboard-open] .bs-page.polished-ui.lower-actions .bs-body:has(.cta-form)) {
+      padding: 8px 16px;
+      container: cta-body / size;
+      overflow-anchor: none;
+    }
+
+    :global(html[data-studio-keyboard-open]) .cta-form {
+      gap: 4px;
+    }
+
+    :global(html[data-studio-keyboard-open]) .field-group {
+      line-height: 16px;
+    }
+
+    @container cta-page (min-width: 280px) and (min-height: 320px) {
+      :global(html[data-studio-keyboard-open] .bs-page.polished-ui.lower-actions .bs-body:has(.cta-form)) {
+        overflow: clip;
+      }
+    }
+
+    :global(html[data-studio-keyboard-open]) .mode-btn {
+      min-height: 36px;
+    }
+
+    :global(html[data-studio-keyboard-open]) .field {
+      padding: 8px 12px;
+    }
   }
 
   .field-group {
@@ -312,6 +386,29 @@
     font-size: 11.5px;
     font-weight: 400;
     opacity: 0.8;
+  }
+
+  :global(html[data-studio-keyboard-open]) :is(.field-hint, .style-group) {
+    display: none;
+  }
+
+  /* The container measures space above the keyboard and preview, not screen height. */
+  @container cta-body (min-width: 280px) and (min-height: 210px) {
+    :global(html[data-studio-keyboard-open]) .field-hint {
+      display: block;
+      line-height: 14px;
+    }
+
+    /* Use spare space to restore the normal 12px group gap. */
+    :global(html[data-studio-keyboard-open]) .cta-form {
+      gap: clamp(4px, calc((100cqh - 202px) / 2), 12px);
+    }
+  }
+
+  @container cta-body (min-width: 280px) and (min-height: 304px) {
+    :global(html[data-studio-keyboard-open]) .style-group {
+      display: flex;
+    }
   }
 
   .mode-pills {
@@ -441,6 +538,13 @@
 
   .live-preview-wrap {
     padding-top: 2px;
+  }
+
+  :global(html[data-studio-keyboard-open] :is(.bs-page, .bs-content).polished-ui.lower-actions .bs-footer:has(.live-preview-wrap)) {
+    padding: 6px 16px 8px;
+    border-top: 0;
+    touch-action: none;
+    overscroll-behavior: none;
   }
 
   .live-preview-btn {

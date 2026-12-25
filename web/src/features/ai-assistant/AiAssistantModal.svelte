@@ -1,6 +1,7 @@
 <script lang="ts">
   import Check from "@lucide/svelte/icons/check";
   import BottomSheet from "../../shared/ui/BottomSheet.svelte";
+  import { keyboardVisible } from "../../shared/wb-chat/viewport";
   import { withAiDeadline, type AiAssistResult } from "./assistant";
   import { postGoJson } from "../../shared/api/httpApi";
   import { analyzeAndAdaptPaste } from "../editor/pasteAdapter";
@@ -37,6 +38,7 @@
   let group = $state(0);
   let brief = $state(["", ""]);
   let customPrompt = $state("");
+  let promptFocused = $state(false);
   let tone = $state("Дружелюбный");
   let busy = $state(false);
   let error = $state("");
@@ -45,6 +47,7 @@
     result ? computeTextDiff(result.originalText, result.adaptedText) : null,
   );
   const key = $derived(presets[selected][0]);
+  const hideActions = $derived($keyboardVisible && ((selected >= 2 && key !== "custom") || promptFocused));
   const source = $derived(
     (selected < 2 && brief[selected].trim()) || currentText,
   );
@@ -63,7 +66,10 @@
     result = null;
   }
   $effect(() => {
-    if (!open) clear();
+    if (!open) {
+      clear();
+      promptFocused = false;
+    }
   });
   async function trigger() {
     if (!canRun || busy) return;
@@ -125,6 +131,7 @@
         onclick={() => {
           clear();
           group = i;
+          promptFocused = false;
           selected = [0, 4, presets.length - 1][i];
         }}>{title}</button
       >
@@ -153,7 +160,13 @@
       maxlength="4096"
       class="prompt-input"
       bind:value={brief[selected]}
-      oninput={clear}
+      data-studio-static-input
+      onfocus={() => (promptFocused = true)}
+      onblur={() => (promptFocused = false)}
+      oninput={(event) => {
+        if (document.activeElement === event.currentTarget) promptFocused = true;
+        clear();
+      }}
       placeholder={selected === 0
         ? "Тема, аудитория и пожелания. По умолчанию текст редактора"
         : "Тематика канала и интересы читателей"}
@@ -175,33 +188,41 @@
       rows="3"
       class="prompt-input"
       bind:value={customPrompt}
-      oninput={clear}
+      oninput={(event) => {
+        if (document.activeElement === event.currentTarget) promptFocused = true;
+        clear();
+      }}
       aria-label="Своя задача"
+      data-studio-static-input
+      onfocus={() => (promptFocused = true)}
+      onblur={() => (promptFocused = false)}
       placeholder="Опишите задачу, например: написать анонс распродажи"
     ></textarea>
   {/if}
-  {#if !source.trim() && selected >= 2 && key !== "custom"}<small>Сначала добавьте текст в редактор</small>{/if}
-  {#if !result}
-    <button type="button" class="prompt-send" disabled={busy || !canRun} onclick={trigger}>
-      {key === "custom" ? "Выполнить задачу" : presets[selected][1]}
-    </button>
-  {/if}
-  {#if error}<span role="alert">{error}</span>{/if}
-  {#if busy}
-    <div class="thinking-box">
-      <span class="spinner"></span>
-      <span>Готовлю вариант текста…</span>
-      <button type="button" class="cancel-generation" onclick={() => { cancelRun(); error = "Генерация отменена."; }}>Отменить</button>
-    </div>
-  {/if}
-  {#if result && inlineDiff}
-    <AiResultCard
-      {result}
-      segments={inlineDiff.segments}
-    />
+  {#if !hideActions}
+    {#if !source.trim() && selected >= 2 && key !== "custom"}<small>Сначала добавьте текст в редактор</small>{/if}
+    {#if !result}
+      <button type="button" class="prompt-send" disabled={busy || !canRun} onclick={trigger}>
+        {key === "custom" ? "Выполнить задачу" : presets[selected][1]}
+      </button>
+    {/if}
+    {#if error}<span role="alert">{error}</span>{/if}
+    {#if busy}
+      <div class="thinking-box">
+        <span class="spinner"></span>
+        <span>Готовлю вариант текста…</span>
+        <button type="button" class="cancel-generation" onclick={() => { cancelRun(); error = "Генерация отменена."; }}>Отменить</button>
+      </div>
+    {/if}
+    {#if result && inlineDiff}
+      <AiResultCard
+        {result}
+        segments={inlineDiff.segments}
+      />
+    {/if}
   {/if}
   {#snippet footer()}
-    {#if result}
+    {#if result && !hideActions}
       <div class="result-actions">
         <button type="button" class="result-secondary" disabled={busy} onclick={() => result && onOpenFullDiff(result)}>Сравнить</button>
         <button type="button" class="result-secondary" disabled={busy || !canRun} onclick={trigger}>Ещё вариант</button>
@@ -295,6 +316,112 @@
     padding: 12px;
     font-size: 14px;
     outline: none;
+  }
+
+  /* Keep a usable prompt even when WKWebView reports a double-shrunk frame.
+     shortcut: minimum calibrated for tall portrait iPhones; shorter devices
+     keep their real viewport and compact controls instead. */
+  @media (pointer: coarse) and (min-device-height: 810px) and (max-device-width: 480px) {
+    :global(html[data-studio-static-keyboard] .studio-shell:has(.bs-page .presets-grid + textarea.prompt-input)) {
+      min-height: 320px;
+    }
+  }
+
+  @media (pointer: coarse) {
+    :global(html[data-studio-static-keyboard] .bs-page:has(.presets-grid + textarea.prompt-input) .bs-page-sub) {
+      display: none;
+    }
+
+    :global(html[data-studio-static-keyboard] .bs-page:has(.presets-grid + textarea.prompt-input) .bs-page-head) {
+      min-height: 40px;
+      padding-block: 8px;
+    }
+
+    :global(html[data-studio-keyboard-open]) .tabs {
+      padding: 2px;
+    }
+
+    :global(html[data-studio-keyboard-open]) .tabs button {
+      min-height: 32px;
+      padding: 6px 4px;
+    }
+
+    :global(html[data-studio-keyboard-open]) .presets-grid {
+      gap: 6px;
+    }
+
+    :global(html[data-studio-keyboard-open]) .preset-btn {
+      min-height: 38px;
+      padding: 6px 8px;
+    }
+
+    :global(html[data-studio-static-keyboard]) .tabs:has(+ .presets-grid + textarea) button {
+      min-height: 30px;
+      padding: 4px;
+    }
+
+    :global(html[data-studio-static-keyboard]) .presets-grid:has(+ textarea) {
+      gap: 4px;
+    }
+
+    :global(html[data-studio-static-keyboard]) .presets-grid:has(+ textarea) .preset-btn {
+      min-height: 32px;
+      padding: 4px 8px;
+    }
+
+    /* A static form, not a scroll container for WebKit to move on focus.
+       Use the actual sheet height, with scrolling only on unusually short screens. */
+    :global(html[data-studio-keyboard-open] .bs-page.polished-ui.lower-actions:has(textarea.prompt-input)) {
+      container: assistant-page / size;
+      overflow: clip;
+      animation: none;
+    }
+
+    :global(html[data-studio-keyboard-open] .bs-page.polished-ui.lower-actions .bs-body:has(> textarea.prompt-input)) {
+      padding: 8px 16px;
+      gap: 8px;
+      overflow-anchor: none;
+    }
+
+    :global(html[data-studio-keyboard-open] .bs-page.lower-actions .bs-body) textarea.prompt-input {
+      flex: 1 1 0px;
+      height: auto;
+      min-height: 72px;
+      resize: none;
+      overflow-y: auto;
+    }
+
+    @container assistant-page (min-height: 290px) {
+      :global(html[data-studio-keyboard-open] .bs-page.polished-ui.lower-actions .bs-body:has(> textarea.prompt-input)) {
+        overflow: clip;
+      }
+
+      :global(html[data-studio-keyboard-open] .bs-page.lower-actions .bs-body) textarea.prompt-input {
+        min-height: 0;
+      }
+    }
+
+    @container assistant-page (min-height: 190px) {
+      :global(html[data-studio-keyboard-open] .bs-page.polished-ui.lower-actions .bs-body:not(:has(> .presets-grid)):has(> textarea.prompt-input)) {
+        overflow: clip;
+      }
+
+      :global(html[data-studio-keyboard-open] .bs-page.lower-actions .bs-body:not(:has(> .presets-grid))) textarea.prompt-input {
+        min-height: 0;
+      }
+    }
+  }
+
+  /* If the host has not restored its height yet, the blurred prompt field
+     must make room for its action instead of growing over it. */
+  :global(html[data-studio-keyboard-open] .bs-page.lower-actions .bs-body:has(> [data-studio-static-input]:not(:focus))) {
+    overflow-y: auto;
+  }
+
+  :global(html[data-studio-keyboard-open] .bs-page.lower-actions .bs-body) textarea[data-studio-static-input]:not(:focus) {
+    flex: none;
+    height: auto;
+    min-height: 0;
   }
 
   .prompt-input:focus {

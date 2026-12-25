@@ -157,11 +157,11 @@
 
 <style>
   .bs-page {
-    position: fixed;
-    top: var(--studio-viewport-top, 0px);
-    left: 0;
-    right: 0;
-    height: var(--studio-viewport-height, 100dvh);
+    /* The shell owns the visual viewport; a nested fixed layer can drift on iOS. */
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
     z-index: 71;
     display: flex;
     flex-direction: column;

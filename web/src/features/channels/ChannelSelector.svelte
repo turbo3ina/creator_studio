@@ -16,7 +16,6 @@
     draftsCount = 0,
     libraryOpen = false,
     tourActive = false,
-    compact = false,
     modalOpen = $bindable(false),
     onToggle,
     onCloseModal,
@@ -34,7 +33,6 @@
     draftsCount: number;
     libraryOpen: boolean;
     tourActive?: boolean;
-    compact?: boolean;
     modalOpen: boolean;
     onToggle: (id: number) => void;
     onCloseModal?: () => void;
@@ -58,7 +56,7 @@
   }
 </script>
 
-<header class={["topbar", compact && "compact-header"]}>
+<header class="topbar">
   <div class="topbar-row">
     <button
       type="button"
@@ -99,7 +97,7 @@
       data-tour="library"
       onclick={onToggleLibrary}
       aria-pressed={libraryOpen}
-      aria-label={compact ? `Шаблоны${draftsCount ? " " + draftsCount : ""}` : undefined}
+      aria-label={`Шаблоны${draftsCount ? " " + draftsCount : ""}`}
     >
       <FileText size={14} strokeWidth={1.9} />
       <span class="lib-label">Шаблоны</span>
@@ -152,6 +150,7 @@
     flex-direction: column;
     gap: 6px;
     min-width: 0;
+    container-type: inline-size;
   }
 
   .topbar-row {
@@ -279,12 +278,10 @@
     line-height: 1.4;
   }
 
-  @media (max-width: 390px) {
-    .compact-header .lib-label { display: none; }
-    .compact-header .lib-btn { height: 40px; min-width: 40px; padding: 0 8px; gap: 4px; }
-    .compact-header .help-btn { width: 40px; height: 40px; }
-    .compact-header .channel-trigger { height: 40px; }
-    .compact-header .lib-count { background: none; padding: 0; font-size: 12px; font-weight: 500; }
+  /* Compact only when the bar is actually narrow, never when the tab changes. */
+  @container (max-width: 272px) {
+    .lib-label { display: none; }
+    .lib-btn { min-width: 32px; padding: 0 8px; gap: 4px; }
   }
 
 </style>

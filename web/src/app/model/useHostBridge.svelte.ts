@@ -7,7 +7,7 @@ import type { StudioStore } from "./studioStore.svelte";
  * ClosingConfirmation, themeChanged, and tab visibility autosave flush)
  * with the reactive `StudioStore`.
  */
-export function createHostBridge(studio: StudioStore) {
+export function createHostBridge(studio: StudioStore, keyboardOpen: () => boolean) {
   let colorScheme = $state<"light" | "dark">(
     getChatPage()?.colorScheme || "light",
   );
@@ -37,6 +37,7 @@ export function createHostBridge(studio: StudioStore) {
       const busy = studio.publishing;
       const label = studio.publishBtnLabel;
       const hideMain =
+        keyboardOpen() ||
         studio.activeTab === "library" ||
         studio.publishSheetOpen ||
         studio.onboardingSheetOpen ||
@@ -72,7 +73,7 @@ export function createHostBridge(studio: StudioStore) {
       studio.activeTab = "editor";
     };
     const onPublishClick = () => {
-      void studio.requestPublish();
+      if (!keyboardOpen()) void studio.requestPublish();
     };
     const onHostReload = (ev: MessageEvent) => {
       if (ev.data && ev.data.studioHostReload) void studio.loadBootstrap();

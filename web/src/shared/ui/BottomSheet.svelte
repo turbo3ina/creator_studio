@@ -112,7 +112,7 @@
     shouldScaleBackground={false}
     direction="bottom"
     dismissible={true}
-    handleOnly={false}
+    handleOnly={true}
     closeThreshold={0.16}
     scrollLockTimeout={150}
     repositionInputs={false}

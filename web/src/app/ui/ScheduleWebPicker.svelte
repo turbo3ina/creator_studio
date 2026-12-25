@@ -55,6 +55,7 @@
         class={["native-input", !evaluation.valid && "invalid"]}
         min={todayDate}
         bind:value={dateValue}
+        onpointerdown={(event) => event.stopPropagation()}
         required
       />
     </label>
@@ -67,6 +68,7 @@
             class={["time-select", !evaluation.valid && "invalid"]}
             aria-label="Часы"
             bind:value={hourValue}
+            onpointerdown={(event) => event.stopPropagation()}
           >
             {#each HOURS as hour (hour)}
               <option value={hour}>{hour}</option>
@@ -84,6 +86,7 @@
             class={["time-select", !evaluation.valid && "invalid"]}
             aria-label="Минуты"
             bind:value={minuteValue}
+            onpointerdown={(event) => event.stopPropagation()}
           >
             {#each MINUTES as minute (minute)}
               <option value={minute}>{minute}</option>

@@ -5,6 +5,17 @@ export const keyboardVisible = writable(false);
 // Sync visual viewport bounds (keyboard open, iOS/Android WebView panning)
 // into CSS custom properties without sniffing the platform.
 export const KEYBOARD_INSET_THRESHOLD = 80;
+export const MOBILE_QUERY = "(max-width: 819px) and (pointer: coarse)";
+
+export function matchesMobileViewport(
+  win: Pick<Window, "matchMedia"> | undefined = typeof window !== "undefined"
+    ? window
+    : undefined,
+): boolean {
+  return Boolean(
+    win && typeof win.matchMedia === "function" && win.matchMedia(MOBILE_QUERY).matches,
+  );
+}
 
 export interface ViewportBounds {
   height: number;

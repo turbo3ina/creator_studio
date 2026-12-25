@@ -259,6 +259,7 @@
     buttonRows={studio.composer.buttonRows}
     bind:options={studio.composer.options}
     publishing={studio.publishing}
+    hostColorScheme={window.ChatPage?.colorScheme ? hostBridge.colorScheme : undefined}
     onDirty={() => studio.markDirty()}
     onConfirm={() => void studio.confirmPublish()}
   />

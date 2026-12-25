@@ -1,7 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { get } from "svelte/store";
-import { viewportBounds, staticSheetHeight, installViewport, scrollWithinPage, scrollFocusedIntoContainer, keyboardVisible } from "../src/shared/wb-chat/viewport.ts";
+import {
+  MOBILE_QUERY,
+  matchesMobileViewport,
+  viewportBounds,
+  staticSheetHeight,
+  installViewport,
+  scrollWithinPage,
+  scrollFocusedIntoContainer,
+  keyboardVisible,
+} from "../src/shared/wb-chat/viewport.ts";
 
 test("viewportBounds computes visible area, offsets, and keyboardOpen across platforms", () => {
   assert.deepEqual(viewportBounds(852, 450, 0), {
@@ -436,4 +445,19 @@ test("focus scrolling leaves a fully visible textarea alone and clamps real over
     if (previous === undefined) delete globalThis.HTMLElement;
     else globalThis.HTMLElement = previous;
   }
+});
+
+test("matchesMobileViewport queries MOBILE_QUERY and handles missing matchMedia", () => {
+  let queried = "";
+  assert.equal(
+    matchesMobileViewport({
+      matchMedia: (query) => {
+        queried = query;
+        return { matches: true };
+      },
+    }),
+    true,
+  );
+  assert.equal(queried, MOBILE_QUERY);
+  assert.equal(matchesMobileViewport(undefined), false);
 });

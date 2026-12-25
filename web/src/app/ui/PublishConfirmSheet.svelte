@@ -23,6 +23,7 @@
       disable_web_page_preview: false,
     }),
     publishing = false,
+    hostColorScheme,
     onDirty,
     onConfirm,
   }: {
@@ -33,6 +34,7 @@
     buttonRows: PostButtonRow[];
     options: PostOptions;
     publishing: boolean;
+    hostColorScheme?: "light" | "dark";
     onDirty: () => void;
     onConfirm: () => void;
   } = $props();
@@ -162,7 +164,9 @@
         </Switch.Root>
       </div>
       {#if later}
-        <div bind:this={scheduleArea}><SchedulePicker bind:when /></div>
+        <div bind:this={scheduleArea}>
+          <SchedulePicker bind:when colorScheme={hostColorScheme} />
+        </div>
       {/if}
     </div>
   {#if imagesCount >= 2 && buttonsCount > 0}

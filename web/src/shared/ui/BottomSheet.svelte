@@ -4,9 +4,8 @@
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import X from "@lucide/svelte/icons/x";
   import { getChatPage } from "../wb-chat/chatPage";
+  import { MOBILE_QUERY, matchesMobileViewport } from "../wb-chat/viewport";
   import { overlayStack } from "./overlayStack.svelte";
-
-  const MOBILE_QUERY = "(max-width: 819px) and (pointer: coarse)";
 
   let {
     open = $bindable(false),
@@ -31,11 +30,7 @@
   const titleId = `bs-title-${Math.random().toString(36).slice(2, 9)}`;
   const hasNativeBack = Boolean(getChatPage()?.BackButton?.show && getChatPage()?.BackButton?.onClick);
 
-  let isMobile = $state(
-    typeof window !== "undefined" && typeof window.matchMedia === "function"
-      ? window.matchMedia(MOBILE_QUERY).matches
-      : false,
-  );
+  let isMobile = $state(matchesMobileViewport());
 
   $effect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;

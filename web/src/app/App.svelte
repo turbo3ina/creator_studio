@@ -117,7 +117,7 @@
   });
 </script>
 
-<div class="studio-shell" data-tab={studio.activeTab}>
+<div class="studio-shell" data-tab={studio.activeTab} inert={studio.dialog.open && !studio.publishSheetOpen}>
   <ChannelSelector
     channels={studio.channels.items}
     selectedChannelIds={studio.channels.selectedIds}
@@ -288,11 +288,6 @@
     onClose={() => (studio.adaptation.diffModalOpen = false)}
   />
 
-  <AppDialog
-    dialog={studio.dialog.current}
-    onRespond={(ok) => studio.dialog.respond(ok)}
-  />
-
   {#if studio.onboardingOpen && studio.onboardingSheetOpen}
     <OnboardingSheet
       bot={studio.channels.bot}
@@ -324,6 +319,12 @@
   {/if}
   <Toast message={studio.toast.message} />
 </div>
+
+<AppDialog
+  dialog={studio.dialog.current}
+  native={studio.publishSheetOpen}
+  onRespond={(ok) => studio.dialog.respond(ok)}
+/>
 
 <style>
   .editing:not([hidden]) {

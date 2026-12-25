@@ -172,10 +172,12 @@
         : "Тематика канала и интересы читателей"}
     ></textarea>
   {:else if key === "style"}
+    <!-- Safari: don't let Vaul capture the native select's pointer (vaul#592). -->
     <select
       aria-label="Стиль текста"
       class="prompt-input"
       bind:value={tone}
+      onpointerdown={(event) => event.stopPropagation()}
       onchange={clear}
     >
       {#each ["Дружелюбный", "Деловой", "Нейтральный", "Разговорный", "Экспертный"] as t}<option

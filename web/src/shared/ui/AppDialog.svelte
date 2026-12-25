@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { AlertDialog } from "bits-ui";
   import type { DialogRequest } from "../../app/model/dialogStore.svelte";
+  import { overlayStack } from "./overlayStack.svelte";
 
   let {
     dialog = null,
@@ -10,60 +10,65 @@
     onRespond: (ok: boolean) => void;
   } = $props();
 
-  const open = $derived(dialog !== null);
-</script>
+  let element = $state<HTMLDialogElement | null>(null);
 
-<AlertDialog.Root
-  {open}
-  onOpenChange={(next) => {
-    if (!next && dialog) onRespond(false);
-  }}
->
-  <AlertDialog.Portal>
-    <AlertDialog.Overlay class="ad-overlay" />
-    <AlertDialog.Content class="ad-content">
-      {#if dialog}
-        <AlertDialog.Title class="ad-title">{dialog.title}</AlertDialog.Title>
-        <AlertDialog.Description class="ad-desc">
-          {dialog.description}
-        </AlertDialog.Description>
-        <div class="ad-actions">
-          {#if dialog.kind === "confirm"}
-            <AlertDialog.Cancel
-              class="ad-btn ad-cancel"
-              onclick={() => onRespond(false)}
-            >
-              {dialog.cancelLabel}
-            </AlertDialog.Cancel>
-          {/if}
-          <AlertDialog.Action
-            class={["ad-btn", dialog.destructive ? "ad-danger" : "ad-confirm"]}
-            onclick={() => onRespond(true)}
-          >
-            {dialog.confirmLabel}
-          </AlertDialog.Action>
-        </div>
-      {/if}
-    </AlertDialog.Content>
-  </AlertDialog.Portal>
-</AlertDialog.Root>
-
-<style>
-  :global(.ad-overlay) {
-    position: fixed;
-    inset: 0;
-    z-index: 90;
-    background: rgba(10, 9, 16, 0.56);
-    backdrop-filter: blur(2px);
-    animation: adFade 0.14s ease-out;
+  function respond(ok: boolean) {
+    if (!dialog) return;
+    // Release native modality before a confirmed action changes the list.
+    element?.close();
+    onRespond(ok);
   }
 
-  :global(.ad-content) {
+  $effect(() => {
+    if (!dialog || !element) return;
+    // The browser manages modality without a global body pointer-events lock.
+    if (!element.open) element.showModal();
+    return overlayStack.push(() => respond(false));
+  });
+</script>
+
+{#if dialog}
+  <dialog
+    bind:this={element}
+    class="ad-content"
+    role="alertdialog"
+    aria-modal="true"
+    aria-labelledby="ad-title"
+    aria-describedby="ad-desc"
+    oncancel={(event) => {
+      event.preventDefault();
+      respond(false);
+    }}
+  >
+    <h2 id="ad-title" class="ad-title">{dialog.title}</h2>
+    <p id="ad-desc" class="ad-desc">{dialog.description}</p>
+    <div class="ad-actions">
+      {#if dialog.kind === "confirm"}
+        <button type="button" class="ad-btn ad-cancel" onclick={() => respond(false)}>
+          {dialog.cancelLabel}
+        </button>
+      {/if}
+      <button
+        type="button"
+        class={["ad-btn", dialog.destructive ? "ad-danger" : "ad-confirm"]}
+        onclick={() => respond(true)}
+      >
+        {dialog.confirmLabel}
+      </button>
+    </div>
+  </dialog>
+{/if}
+
+<style>
+  .ad-content::backdrop {
+    background: rgba(10, 9, 16, 0.56);
+  }
+
+  .ad-content {
     position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    z-index: 91;
+    inset: 0;
+    margin: auto;
+    max-height: calc(100% - 32px);
     width: calc(100% - 32px);
     max-width: 340px;
     background: var(--wb-surface);
@@ -73,17 +78,17 @@
     padding: 18px 18px 16px;
     box-shadow: var(--wb-shadow-md);
     outline: none;
-    animation: adPop 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: adFade 0.14s ease-out;
   }
 
-  :global(.ad-title) {
+  .ad-title {
     margin: 0 0 6px;
     font-size: 15.5px;
     font-weight: 650;
     line-height: 1.3;
   }
 
-  :global(.ad-desc) {
+  .ad-desc {
     margin: 0;
     font-size: 13.5px;
     line-height: 1.48;
@@ -96,7 +101,7 @@
     gap: 8px;
   }
 
-  :global(.ad-btn) {
+  .ad-btn {
     flex: 1;
     border-radius: 10px;
     padding: 9.5px 12px;
@@ -106,19 +111,19 @@
     transition: opacity 0.12s;
   }
 
-  :global(.ad-cancel) {
+  .ad-cancel {
     border: 1px solid var(--wb-sep);
     background: transparent;
     color: var(--wb-text);
   }
 
-  :global(.ad-confirm) {
+  .ad-confirm {
     border: 0;
     background: var(--wb-accent);
     color: var(--wb-accent-text);
   }
 
-  :global(.ad-danger) {
+  .ad-danger {
     border: 0;
     background: var(--wb-danger);
     color: #ffffff;
@@ -133,14 +138,4 @@
     }
   }
 
-  @keyframes adPop {
-    from {
-      opacity: 0;
-      transform: translate(-50%, -47%) scale(0.97);
-    }
-    to {
-      opacity: 1;
-      transform: translate(-50%, -50%) scale(1);
-    }
-  }
 </style>

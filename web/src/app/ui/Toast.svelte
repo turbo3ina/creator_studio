@@ -21,6 +21,7 @@
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
     backdrop-filter: blur(8px);
     z-index: 90;
+    pointer-events: none;
     max-width: 92vw;
     text-align: center;
   }
